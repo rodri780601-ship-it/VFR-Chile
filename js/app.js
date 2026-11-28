@@ -18,7 +18,7 @@ const norm = x => ((x % 360) + 360) % 360;
 const hdg = x => { if (x == null || isNaN(x)) return '—'; const v = Math.round(norm(x)); return String(v === 0 ? 360 : v).padStart(3, '0'); };
 const num = (x, d = 0) => (x == null || isNaN(x)) ? '—' : Number(x).toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d });
 const hmm = h => { if (h == null || !isFinite(h) || h < 0) return '—'; const m = Math.round(h * 60); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
-const hhmm = d => d ? d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+const hhmm = d => d && !isNaN(d) ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : '—'; /* siempre 24 h */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function distNM(a, b) {
@@ -265,7 +265,8 @@ function fillForm() {
   for (const [id, k] of Object.entries(acFields)) $('#' + id).value = S.ac[k] ?? '';
   $('#p-cruise').value = S.plan.cruise || '';
   if (!S.plan.depTime) S.plan.depTime = defaultDep();
-  $('#p-dep').value = S.plan.depTime;
+  $('#p-dep-d').value = S.plan.depTime.slice(0, 10); $('#p-dep-t').value = S.plan.depTime.slice(11, 16); $('#p-dep-t').classList.remove('bad');
+  renderDepUtc();
 }
 function defaultDep() { const d = new Date(Date.now() + 3600e3); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0); return toLocalInput(d); }
 function toLocalInput(d) { const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; }
@@ -315,7 +316,31 @@ $('#ac-load').onclick = () => {
   };
 };
 $('#p-cruise').oninput = e => { S.plan.cruise = parseFloat(e.target.value) || 0; save(); renderNavlog(); };
-$('#p-dep').oninput = e => { S.plan.depTime = e.target.value; save(); renderNavlog(); };
+/* Hora de salida en formato 24 h (campo de texto HH:MM: no depende del idioma del teléfono, que podría mostrar AM/PM) */
+function depChanged() {
+  const ti = $('#p-dep-t'), date = $('#p-dep-d').value;
+  let t = ti.value.replace(/[^\d:]/g, '');
+  if (/^\d{4}$/.test(t)) t = t.replace(/^(\d\d)(\d\d)$/, '$1:$2');
+  else if (/^\d:\d\d$/.test(t)) t = '0' + t;
+  const ok = /^([01]\d|2[0-3]):[0-5]\d$/.test(t) && /^\d{4}-\d\d-\d\d$/.test(date);
+  ti.classList.toggle('bad', !ok && ti.value.length >= 4);
+  if (!ok) return;
+  if (ti.value !== t && document.activeElement !== ti) ti.value = t;
+  S.plan.depTime = `${date}T${t}`; save(); renderDepUtc(); renderNavlog();
+}
+$('#p-dep-d').onchange = depChanged;
+$('#p-dep-t').oninput = depChanged;
+$('#p-dep-t').onblur = () => { depChanged(); if (!$('#p-dep-t').classList.contains('bad')) $('#p-dep-t').value = S.plan.depTime.slice(11, 16); };
+/* Salida en hora local y UTC (Z), con el huso del teléfono (incluye horario de verano/invierno) */
+function renderDepUtc() {
+  const el = $('#p-dep-utc'), d = S.plan.depTime ? new Date(S.plan.depTime) : null;
+  if (!el) return;
+  if (!d || isNaN(d)) { el.textContent = ''; return; }
+  const z = n => String(n).padStart(2, '0'), off = -d.getTimezoneOffset();
+  const huso = 'UTC' + (off >= 0 ? '+' : '−') + Math.floor(Math.abs(off) / 60) + (Math.abs(off) % 60 ? ':' + z(Math.abs(off) % 60) : '');
+  const utcDay = d.getUTCDate() !== d.getDate() ? ` (${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)})` : '';
+  el.textContent = `Local ${z(d.getHours())}:${z(d.getMinutes())} (${huso}) · UTC ${z(d.getUTCHours())}${z(d.getUTCMinutes())}Z${utcDay}`;
+}
 
 function planChanged() {
   const n = Math.max(0, routePts().length - 1);
@@ -518,7 +543,7 @@ function briefingText() {
   const c = computePlan(); if (!c) return '';
   const u = S.ac.unit, L = [];
   L.push(`PLAN VFR ${S.ac.reg || ''} ${S.ac.type || ''}`.trim());
-  L.push(`Salida ${c.t0.toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' })} · Crucero ${num(S.plan.cruise)} ft · TAS ${S.ac.tas} kt`);
+  L.push(`Salida ${c.t0.toLocaleDateString('es-CL')} ${hhmm(c.t0)} local (${String(c.t0.getUTCHours()).padStart(2, '0')}${String(c.t0.getUTCMinutes()).padStart(2, '0')}Z) · Crucero ${num(S.plan.cruise)} ft · TAS ${S.ac.tas} kt`);
   L.push(`Ruta: ${c.pts.map(p => p.id).join(' - ')}${S.plan.alt ? ' (ALT ' + S.plan.alt.i + ')' : ''}`);
   L.push('');
   c.legs.forEach(l => L.push(`${l.a.id}>${l.b.id}  TC${hdg(l.tc)} MH${hdg(l.mh)}  ${num(l.d, 1)}NM  GS${num(l.gs)}  ETE ${hmm(l.ete)}  ETA ${hhmm(l.eta)}${l.w ? '  W' + hdg(l.w.d) + '/' + l.w.s : ''}`));

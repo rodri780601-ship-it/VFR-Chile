@@ -249,3 +249,7 @@ table.fc{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numer
 a.btn.call{display:flex;justify-content:space-between;align-items:center;gap:10px;text-decoration:none;color:inherit;margin-bottom:6px;border-color:#16a34a}
 a.btn.call span{color:var(--muted);font-weight:500;font-size:13px}
 a.btn.call b{font-size:16px;color:#16a34a}
+
+/* hora de salida 24 h: fecha + HH:MM */
+.dt-row{display:grid;grid-template-columns:1fr 92px;gap:6px}
+.dt-row input.bad{border-color:#dc2626;box-shadow:0 0 0 1px #dc2626}
