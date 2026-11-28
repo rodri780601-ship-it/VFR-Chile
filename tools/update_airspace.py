@@ -303,6 +303,43 @@ def scrape_cartas():
     return {"vac": dict(sorted(vac.items())), "rutas": rutas, "enr": otros}
 
 
+NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/"
+
+
+def leer_tma():
+    """Áreas terminales (ENR 2.1) con radioayudas de ENR 4.1 y límites internacionales de Natural Earth."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import tma
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+
+    enr = [h.replace("&amp;", "&") for h in re.findall(r'href="([^"]+\.pdf)"', fetch(f"{SITE}/aip/vol1/seccion/enr").decode("utf-8", "replace"))]
+    url = lambda p: SITE + urllib.parse.quote(p, safe="/(),-_.~")
+    p_tma = next(p for p in enr if "/ENR 2 Espacio Aereo ATS/" in p and "TMA" in p)
+    p_nav = next(p for p in enr if "/ENR 4 " in p and "Radioayudas" in p)
+    t_tma = doc_text(pymupdf.open(stream=fetch(url(p_tma)), filetype="pdf"))
+    nav = tma.navaids(doc_text(pymupdf.open(stream=fetch(url(p_nav)), filetype="pdf")))
+    if len(nav) < 10:
+        raise RuntimeError(f"solo {len(nav)} radioayudas en ENR 4.1")
+
+    paises = json.loads(fetch(NE + "ne_50m_admin_0_countries.geojson"))
+    vecinos = unary_union([shape(f["geometry"]) for f in paises["features"] if f["properties"]["ADMIN"] in ("Argentina", "Bolivia", "Peru")])
+    tma.set_borde(json.loads(fetch(NE + "ne_10m_admin_0_boundary_lines_land.geojson")))
+
+    t = (Path(__file__).resolve().parent.parent / "data" / "aerodromos.js").read_text(encoding="utf-8")
+    s = t[t.index("window.AERODROMOS=") + len("window.AERODROMOS="):]
+    ads = {a["i"]: (a["la"], a["lo"]) for a in json.loads(s[:s.rindex("];") + 1]) if a.get("la") is not None}
+
+    zonas = tma.parse_doc(t_tma, nav, ads, vecinos)
+    if len(zonas) < 8 or sum(1 for z in zonas if z["g"]) < 6:
+        raise RuntimeError(f"solo {sum(1 for z in zonas if z['g'])} de {len(zonas)} TMA interpretadas")
+    fecha, amdt = fecha_aip(t_tma)
+    for z in zonas:
+        if z.get("err"):
+            print(f"Aviso: {z['id']} sin geometría: {z['err']}", file=sys.stderr)
+    return {"fecha": fecha, "amdt": amdt, "fuente": url(p_tma), "zonas": zonas}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pdf", help="usa este PDF local para ENR 5.1 en vez de descargarlo")
@@ -336,7 +373,13 @@ def main():
         print(f"Aviso: no se pudo leer el índice de cartas: {e}", file=sys.stderr)
         cartas = previo.get("cartas", {"vac": {}, "rutas": [], "enr": []})
 
-    contenido = {"fecha": fecha, "amdt": amdt, "fuente": FUENTES["enr51"], "otras": otras, "cartas": cartas, "zonas": zonas}
+    try:
+        tmas = leer_tma()
+    except Exception as e:  # no es fatal: se conservan las TMA anteriores
+        print(f"Aviso: no se pudieron leer las TMA: {e}", file=sys.stderr)
+        tmas = previo.get("tma", {"zonas": []})
+
+    contenido = {"fecha": fecha, "amdt": amdt, "fuente": FUENTES["enr51"], "otras": otras, "cartas": cartas, "zonas": zonas, "tma": tmas}
     contenido["hash"] = hashlib.sha256(json.dumps(contenido, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
     js = ("/* AIP Chile ENR 5.1 (DGAC) interpretado por tools/update_airspace.py. No editar a mano. */\n"
           "window.ESPACIO_AEREO=" + json.dumps(contenido, ensure_ascii=False, separators=(",", ":")) + ";\n")

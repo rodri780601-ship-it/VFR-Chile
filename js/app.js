@@ -84,7 +84,7 @@ const LS = 'vfrchile.v1';
 const DEF = {
   ac: { reg: '', type: '', tas: 100, ff: 30, unit: 'L', fuel: 140, taxi: 4, res: 45, mvar: 0 },
   plan: { dep: null, wps: [], dest: null, alt: null, cruise: 4500, depTime: '', winds: [] },
-  aircraft: [], saved: [], wxAd: 'SCEL', map: { layer: 'osm', H: true, f: { pub: true, pvt: true, mil: true, mix: true, hel: true }, z: { P: true, R: true, D: true }, view: null }, ok: false
+  aircraft: [], saved: [], wxAd: 'SCEL', map: { layer: 'osm', H: true, f: { pub: true, pvt: true, mil: true, mix: true, hel: true }, z: { P: true, R: true, D: true, T: true }, view: null }, ok: false
 };
 let S = load();
 function load() {
@@ -665,6 +665,22 @@ const ZN = ((EA && EA.zonas) || []).map(z => {
   if (z.g) { const r = z.g[0]; z.bb = [Math.min(...r.map(p => p[0])), Math.min(...r.map(p => p[1])), Math.max(...r.map(p => p[0])), Math.max(...r.map(p => p[1]))]; }
   return z;
 });
+/* Áreas terminales (TMA, AIP ENR 2.1): espacio controlado; cada una puede tener varias partes (anillos) */
+const TM = ((EA && EA.tma && EA.tma.zonas) || []).filter(z => z.g).map(z => {
+  const all = z.g.flat();
+  z.bb = [Math.min(...all.map(p => p[0])), Math.min(...all.map(p => p[1])), Math.max(...all.map(p => p[0])), Math.max(...all.map(p => p[1]))];
+  return z;
+});
+function tmaAt(p) { return TM.filter(z => p.la >= z.bb[0] && p.la <= z.bb[2] && p.lo >= z.bb[1] && p.lo <= z.bb[3] && z.g.some(r => inPoly(p.la, p.lo, r))); }
+function tmaLimits(z) { return z.lim ? `${z.lim[0]} (sup.) · ${z.lim[1]} (inf.)` : 'ver AIP'; }
+function tmaOnRoute(pts) {
+  const hit = new Map();
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], n = Math.min(2000, Math.max(1, Math.ceil(distNM(a, b) / 1)));
+    for (let k = 0; k <= n; k++) tmaAt(interp(a, b, k / n)).forEach(z => hit.has(z.id) || hit.set(z.id, z));
+  }
+  return [...hit.values()];
+}
 function inPoly(la, lo, ring) {
   let c = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -705,6 +721,8 @@ function zoneWarnings(pts, cr) {
   const firs = new Set(pts.map(p => p.ad && p.ad.f).filter(Boolean));
   const sin = ZN.filter(z => !z.g && (!FIR[z.fir] || firs.has(FIR[z.fir]))).map(z => z.id);
   if (sin.length) W.push(['warn', `No se pudo dibujar ni verificar contra la ruta: ${sin.join(', ')} (geometría no interpretable automáticamente). Revisa el ENR 5.1 del AIP.`]);
+  const tm = tmaOnRoute(pts);
+  if (tm.length) W.push(['ok', `La ruta pasa por ${tm.map(z => `${z.id} (${tmaLimits(z)}${z.fr ? ' · ' + z.fr.slice(0, 2).join(', ') : ''})`).join('; ')}. Espacio aéreo controlado: revisa clase, frecuencias e instrucciones VFR en el AIP (ENR 2.1).`]);
   return W;
 }
 
@@ -751,12 +769,28 @@ const MAP = {
   },
   drawZones() {
     if (!this.map) return; this.zoneLayer.clearLayers();
+    if (S.map.z.T !== false) TM.forEach(z => {
+      /* el relleno no es tocable (las TMA cubren casi todo el país); solo el borde abre la ficha */
+      L.polygon(z.g, { stroke: false, fillColor: '#3b82f6', fillOpacity: .05, interactive: false }).addTo(this.zoneLayer);
+      L.polygon(z.g, { color: '#2563eb', weight: 2, fill: false, opacity: .9 })
+        .bindTooltip(z.id, { sticky: true }).bindPopup(() => this.tmaPopup(z), { maxWidth: 300 }).addTo(this.zoneLayer);
+    });
     ZN.forEach(z => {
       if (!z.g || !S.map.z[z.k]) return;
       const c = ZCOL[z.k];
       L.polygon(z.g[0], { color: c, weight: 1.8, fillColor: c, fillOpacity: .16, dashArray: z.k === 'D' ? '6 4' : null })
         .bindTooltip(z.id, { sticky: true }).bindPopup(() => this.zonePopup(z), { maxWidth: 300 }).addTo(this.zoneLayer);
     });
+  },
+  tmaPopup(z) {
+    const T = EA.tma;
+    return `<div class="pop"><h4><i class="sq z-T"></i>${esc(z.id)}</h4>
+      <div class="muted">Área terminal · espacio aéreo controlado<br><b>Límites:</b> ${esc(tmaLimits(z))}
+      ${z.fr ? '<br><b>Frecuencias:</b> ' + z.fr.map(esc).join(' · ') : ''}
+      ${z.obs ? '<br><b>Clase y servicio:</b> ' + esc(z.obs.slice(0, 260)) + (z.obs.length > 260 ? '…' : '') : ''}
+      ${z.aprox ? '<br><i>Tramo por el límite internacional trazado con datos de Natural Earth: aproximado.</i>' : ''}</div>
+      <div class="muted" style="margin-top:6px">Fuente: AIP Chile ENR 2.1, AMDT ${esc(T.amdt)} (${esc(T.fecha)}).</div>
+      <div class="pbtns"><a href="${esc(T.fuente)}" target="_blank" rel="noopener">Abrir ENR 2.1 TMA (PDF)</a></div></div>`;
   },
   zonePopup(z) {
     return `<div class="pop"><h4><i class="sq z-${z.k}"></i>${esc(z.id)} · ${ZNOM[z.k]}</h4>
@@ -942,6 +976,7 @@ $('#map-layers').onclick = () => {
       <label class="chk"><input data-z="P" type="checkbox"> <i class="sq z-P"></i> Prohibidas (P)</label>
       <label class="chk"><input data-z="R" type="checkbox"> <i class="sq z-R"></i> Restringidas (R)</label>
       <label class="chk"><input data-z="D" type="checkbox"> <i class="sq z-D"></i> Peligrosas / instrucción (D)</label>
+      <label class="chk"><input data-z="T" type="checkbox"> <i class="sq z-T"></i> Áreas terminales (TMA)</label>
       ${EA ? `<p class="note">AIP Chile · AMDT ${esc(EA.amdt)} · ${esc(EA.fecha)} · ${ZN.filter(z => z.g).length} de ${ZN.length} zonas dibujadas. Se actualiza automáticamente cuando la DGAC publica cambios.</p>
       <button id="ly-zlist" class="btn small" type="button">Lista de zonas y cartas del AIP</button>` : '<p class="note">Datos de espacio aéreo no disponibles.</p>'}</div>
     <p class="note">Las teselas que ves quedan guardadas en el teléfono y siguen disponibles sin conexión. No son cartas aeronáuticas: no muestran espacios aéreos ni zonas restringidas.</p>`);
@@ -962,11 +997,13 @@ function showZoneList() {
     <p class="note">Cartas de aproximación visual (VAC): botón "Carta visual VAC" en la ficha de cada aeródromo que la tiene publicada (${Object.keys((EA.cartas || {}).vac || {}).length} aeródromos).</p>
     <h3>Zonas (${ZN.length})</h3>
     <div class="list">${ZN.map((z, i) => `<div class="item" data-zi="${i}"><span class="ic" style="background:${ZCOL[z.k]};color:#000">${z.k}</span><span class="tx"><b>${esc(z.id)}</b><small>${esc(z.n || z.fir)} · ${esc(zLimits(z))}${z.g ? '' : ' · <b>sin dibujar: ver AIP</b>'}</small></span></div>`).join('')}</div>
+    ${TM.length ? `<h3>Áreas terminales TMA (${TM.length})</h3>
+    <div class="list">${TM.map((z, i) => `<div class="item" data-ti="${i}"><span class="ic" style="background:#3b82f6;color:#fff">T</span><span class="tx"><b>${esc(z.id)}</b><small>${esc(tmaLimits(z))}${z.fr ? ' · ' + z.fr.slice(0, 2).map(esc).join(', ') : ''}${z.aprox ? ' · límite internacional aproximado' : ''}</small></span></div>`).join('')}</div>` : ''}
     <h3>Obstáculos y áreas de instrucción</h3>
     <p class="note">${vacio('enr54') ? 'ENR 5.4 (obstáculos en ruta): el AIP vigente indica «No aplicable»; no hay obstáculos publicados para dibujar. ' : ''}${vacio('enr52') ? 'ENR 5.2 (áreas de maniobras e instrucción militar): «No aplicable»; las áreas de instrucción aparecen como zonas R o D de ENR 5.1 (ej. SC-R27, SC-D11). ' : ''}Los obstáculos de cada aeródromo figuran en su ficha/carta AIP y no están en esta capa.</p>`);
   body.onclick = e => {
-    const it = e.target.closest('[data-zi]'); if (!it) return;
-    const z = ZN[+it.dataset.zi]; if (!z.g) { window.open(EA.fuente, '_blank', 'noopener'); return; }
+    const ti = e.target.closest('[data-ti]'), it = e.target.closest('[data-zi]'); if (!it && !ti) return;
+    const z = ti ? TM[+ti.dataset.ti] : ZN[+it.dataset.zi]; if (!z.g) { window.open(EA.fuente, '_blank', 'noopener'); return; }
     closeModal(); showView('v-mapa');
     setTimeout(() => { MAP.map.invalidateSize(); MAP.map.fitBounds([[z.bb[0], z.bb[1]], [z.bb[2], z.bb[3]]], { maxZoom: 11, padding: [40, 40] }); }, 80);
   };
@@ -1109,15 +1146,15 @@ function renderNav() {
   const tt = TERR.get(NAV.route), lm = tt && !NAV.direct ? tt.legs[NAV.idx - 1] : null;
   const zk = pos0 => {
     if (!pos0) return '';
-    return zonesAt(pos0).map(z => { const v = NAV.alt != null ? zVert(z, NAV.alt) : null; return `${z.id}|${v}`; }).join(',');
+    return zonesAt(pos0).map(z => { const v = NAV.alt != null ? zVert(z, NAV.alt) : null; return `${z.id}|${v}`; }).concat(tmaAt(pos0).map(z => z.id)).join(',');
   };
   const zkey = zk(NAV.pos);
   if (zkey !== MAP.zkey) {
     MAP.zkey = zkey;
-    $('#nav-zone').innerHTML = zkey ? zonesAt(NAV.pos).map(z => {
+    $('#nav-zone').innerHTML = (NAV.pos ? zonesAt(NAV.pos).map(z => {
       const v = NAV.alt != null ? zVert(z, NAV.alt) : null;
       return `<div class="alert ${v === false ? 'ok' : z.k === 'P' ? 'bad' : 'warn'}">Dentro de ${esc(z.id)} (${ZNOM[z.k]}${z.n ? ' · ' + esc(z.n) : ''}) · ${esc(zLimits(z))}${v === false ? ' · tu altitud está fuera de los límites' : ''}</div>`;
-    }).join('') : '';
+    }).join('') : '') + (NAV.pos ? tmaAt(NAV.pos).map(z => `<div class="alert ok">En ${esc(z.id)} · ${esc(tmaLimits(z))}${z.fr ? ' · ' + z.fr.slice(0, 2).map(esc).join(', ') : ''}</div>`).join('') : '');
   }
   setT('t-msa', lm ? num(lm.msa) : '—');
   $('#t-msa').parentElement.classList.toggle('low', !!(lm && NAV.alt != null && NAV.alt < lm.msa));

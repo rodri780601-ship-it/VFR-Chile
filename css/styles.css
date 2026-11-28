@@ -144,7 +144,7 @@ table.fc{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numer
 .map-hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:499;background:rgba(11,19,32,.85);font-size:12px;padding:5px 10px;border-radius:99px;color:var(--muted);pointer-events:none;transition:opacity .6s}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0}
 .sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;border:2px solid;box-sizing:border-box}
-.z-P{border-color:#ef4444;background:rgba(239,68,68,.35)}.z-R{border-color:#f97316;background:rgba(249,115,22,.3)}.z-D{border-color:#eab308;background:rgba(234,179,8,.3)}
+.z-T{border-color:#2563eb;background:rgba(59,130,246,.15)}.z-P{border-color:#ef4444;background:rgba(239,68,68,.35)}.z-R{border-color:#f97316;background:rgba(249,115,22,.3)}.z-D{border-color:#eab308;background:rgba(234,179,8,.3)}
 #nav-zone .alert{margin:6px 0 0}
 .c-pub{background:var(--pub)}.c-pvt{background:var(--pvt)}.c-mil{background:var(--mil)}.c-hlp{background:var(--hlp)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--text);border:1px solid var(--line)}
