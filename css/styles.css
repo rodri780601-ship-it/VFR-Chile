@@ -235,8 +235,8 @@ table.fc{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numer
 :root[data-theme="light"] .toast{background:#0f1b2d;color:#fff}
 
 /* ---- SOS ---- */
-.fab.sos{background:#dc2626;border-color:#fecaca;color:#fff;font-weight:800;font-size:14px;letter-spacing:.5px;box-shadow:0 4px 14px rgba(220,38,38,.55)}
-.fab.sos.on{background:#fff;color:#dc2626;border-color:#dc2626}
+.fab.sos,.fab.sos.on,:root[data-theme="light"] .fab.sos{background:#dc2626!important;color:#fff!important;border-color:#fecaca;font-weight:800;font-size:14px;letter-spacing:.5px;box-shadow:0 4px 14px rgba(220,38,38,.55)}
+.fab.sos.on{border-color:#fff;box-shadow:0 0 0 3px #fff,0 0 0 6px #dc2626}
 .sos-head b{font-size:17px}
 .sos-big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .sos-big div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
