@@ -74,6 +74,24 @@ def circle_poly(la, lo, r_nm, n=48):
     return pts
 
 
+def se_cruza(ring):
+    """True si el polígono cerrado tiene lados que se cruzan entre sí."""
+    r = ring[:-1] if ring[0] == ring[-1] else ring
+    n = len(r)
+
+    def cr(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    for i in range(n):
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            p1, p2, p3, p4 = r[i], r[(i + 1) % n], r[j], r[(j + 1) % n]
+            if cr(p3, p4, p1) * cr(p3, p4, p2) < 0 and cr(p1, p2, p3) * cr(p1, p2, p4) < 0:
+                return True
+    return False
+
+
 def en_chile(la, lo):
     return -57 < la < -17 and -110 < lo < -66
 
@@ -189,7 +207,16 @@ def build_zone(r):
         ring = [[round(la, 5), round(lo, 5)] for _, la, lo in cs]
         if ring[0] != ring[-1]:
             ring.append(ring[0])
-        z["g"] = [ring]
+        if se_cruza(ring):
+            # El AIP a veces lista los vértices como esquinas (NW, NE, SW, SE) o en dos columnas, no en orden de
+            # recorrido: unirlos tal cual dibuja una "corbata". Se ordenan alrededor del centro; si aun así
+            # el polígono se cruza, no se dibuja (mejor sin geometría que con una forma equivocada).
+            pts = ring[:-1]
+            cy, cx = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+            pts = sorted(pts, key=lambda p: math.atan2(p[0] - cy, (p[1] - cx) * math.cos(math.radians(cy))))
+            ring = pts + [pts[0]]
+            z["ord"] = 1
+        z["g"] = None if se_cruza(ring) else [ring]
 
     mid = " ".join(r["mid"])
     toks = [re.sub(r"\s+", " ", m.group(1)).strip().upper() for m in LIMIT.finditer(mid)]

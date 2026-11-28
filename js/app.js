@@ -736,7 +736,8 @@ const MAP = {
   zonePopup(z) {
     return `<div class="pop"><h4><i class="sq z-${z.k}"></i>${esc(z.id)} · ${ZNOM[z.k]}</h4>
       <div class="muted">${z.n ? esc(z.n) + '<br>' : ''}FIR ${esc(z.fir || '—')}<br><b>Límites:</b> ${esc(zLimits(z))}${z.agl ? ' <i>(AGL: depende del terreno)</i>' : ''}
-      ${z.obs ? '<br><b>Observaciones:</b> ' + esc(z.obs) : ''}</div>
+      ${z.obs ? '<br><b>Observaciones:</b> ' + esc(z.obs) : ''}
+      ${z.ord ? '<br><i>El AIP lista los vértices como esquinas; se ordenaron para dibujar el contorno.</i>' : ''}</div>
       <div class="muted" style="margin-top:6px">Fuente: AIP Chile ENR 5.1, AMDT ${esc(EA.amdt)} (${esc(EA.fecha)}). Verifica horarios y NOTAM.</div>
       <div class="pbtns"><a href="${esc(EA.fuente)}" target="_blank" rel="noopener">Abrir ENR 5.1 (PDF)</a></div></div>`;
   },
