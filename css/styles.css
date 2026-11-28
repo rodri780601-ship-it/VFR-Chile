@@ -253,3 +253,26 @@ a.btn.call b{font-size:16px;color:#16a34a}
 /* hora de salida 24 h: fecha + HH:MM */
 .dt-row{display:grid;grid-template-columns:1fr 92px;gap:6px}
 .dt-row input.bad{border-color:#dc2626;box-shadow:0 0 0 1px #dc2626}
+
+/* ---- vista 3D (en la sección Mapa) ---- */
+#map{z-index:0}
+#map3d{position:absolute;inset:0;z-index:1;background:#0d1828}
+.fab.txt{font-weight:800;font-size:15px;letter-spacing:.3px}
+.only3d{display:none!important}
+body.mode3d .only3d{display:grid!important}
+body.mode3d .only2d{display:none!important}
+body.mode3d .map-legend{display:none}
+#msg3d{z-index:4;opacity:1}
+/* tablero de cabina: franja inferior con los instrumentos */
+.hud3d{position:absolute;left:0;right:0;bottom:0;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+  padding:26px 10px calc(10px + var(--safe-b));background:linear-gradient(to top,rgba(8,12,20,.96) 62%,rgba(8,12,20,0));pointer-events:none}
+.hud3d div{background:#0b1320;border:1px solid #2a3a55;border-radius:10px;padding:4px 8px;text-align:center}
+.hud3d span{display:block;font-size:9.5px;color:#9fb3cf;letter-spacing:.5px;font-weight:700}
+.hud3d b{font-size:20px;color:#5fd3ff;font-variant-numeric:tabular-nums}
+.hud3d i{font-style:normal;font-size:10px;color:#9fb3cf;margin-left:2px}
+.hud3d .low b{color:#ff8a8a}
+body.mode3d .maplibregl-ctrl-bottom-right{bottom:84px}
+.own3d{width:44px;height:44px}
+.own3d svg{width:44px;height:44px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+.maplibregl-ctrl-attrib{font-size:10px}
+body.mode3d #v-mapa .map-hint:not(#msg3d){display:none}
