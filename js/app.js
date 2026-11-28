@@ -84,7 +84,7 @@ const LS = 'vfrchile.v1';
 const DEF = {
   ac: { reg: '', type: '', tas: 100, ff: 30, unit: 'L', fuel: 140, taxi: 4, res: 45, mvar: 0 },
   plan: { dep: null, wps: [], dest: null, alt: null, cruise: 4500, depTime: '', winds: [] },
-  saved: [], wxAd: 'SCEL', map: { layer: 'osm', H: true, f: { pub: true, pvt: true, mil: true, mix: true, hel: true }, z: { P: true, R: true, D: true }, view: null }, ok: false
+  aircraft: [], saved: [], wxAd: 'SCEL', map: { layer: 'osm', H: true, f: { pub: true, pvt: true, mil: true, mix: true, hel: true }, z: { P: true, R: true, D: true }, view: null }, ok: false
 };
 let S = load();
 function load() {
@@ -272,6 +272,48 @@ function toLocalInput(d) { const z = n => String(n).padStart(2, '0'); return `${
 for (const [id, k] of Object.entries(acFields)) $('#' + id).addEventListener('input', e => {
   const v = e.target.value; S.ac[k] = (e.target.type === 'number') ? (v === '' ? 0 : parseFloat(v)) : v; save(); renderNavlog(); renderNav();
 });
+/* Aeronaves guardadas: crear, cargar y eliminar perfiles (matrícula, TAS, consumo, combustible…) */
+const AC_FORM = [
+  ['reg', 'Matrícula', 'text', 'CC-XXX'], ['type', 'Tipo', 'text', 'C172'], ['tas', 'TAS crucero (kt)', 'number'], ['ff', 'Consumo por hora', 'number'],
+  ['unit', 'Unidad', 'select'], ['fuel', 'Combustible a bordo', 'number'], ['taxi', 'Rodaje / arranque', 'number'], ['res', 'Reserva (min)', 'number'],
+  ['mvar', 'Variación magnética (° E +, W −)', 'number']
+];
+function acLabel(ac) { return [ac.reg, ac.type].filter(Boolean).join(' · ') || 'Aeronave sin nombre'; }
+$('#ac-add').onclick = () => {
+  const cur = S.ac;
+  const body = openModal('Agregar aeronave', `<p class="note" style="margin-top:0">Se guarda en este dispositivo y queda cargada en el plan actual.</p>
+    <div class="grid2">${AC_FORM.map(([k, lab, type, ph]) => `<div class="field"><label for="nac-${k}">${lab}</label>${type === 'select'
+      ? `<select id="nac-${k}"><option value="L">Litros</option><option value="gal">Galones US</option></select>`
+      : `<input id="nac-${k}" type="${type}" ${type === 'number' ? 'inputmode="decimal" step="any"' : 'autocapitalize="characters"'} ${ph ? `placeholder="${ph}"` : ''}>`}</div>`).join('')}</div>
+    <div class="btn-grid" style="grid-template-columns:1fr 1fr;margin-top:6px"><button id="nac-save" class="btn primary" type="button">Guardar aeronave</button><button id="nac-cancel" class="btn" type="button">Cancelar</button></div>`);
+  AC_FORM.forEach(([k]) => { $('#nac-' + k, body).value = cur[k] ?? ''; });
+  $('#nac-cancel', body).onclick = closeModal;
+  $('#nac-save', body).onclick = () => {
+    const ac = {};
+    AC_FORM.forEach(([k, , type]) => { const v = $('#nac-' + k, body).value; ac[k] = type === 'number' ? (v === '' ? 0 : parseFloat(v)) : v.trim(); });
+    if (!ac.reg && !ac.type) return toast('Indica al menos matrícula o tipo');
+    const i = S.aircraft.findIndex(a => a.reg.toLowerCase() === ac.reg.toLowerCase() && a.type.toLowerCase() === ac.type.toLowerCase());
+    if (i >= 0) { if (!confirm(`Ya existe ${acLabel(ac)}. ¿Reemplazar sus datos?`)) return; S.aircraft[i] = ac; } else S.aircraft.push(ac);
+    S.ac = { ...S.ac, ...ac }; save(); fillForm(); renderNavlog(); renderNav(); closeModal(); toast('Aeronave guardada: ' + acLabel(ac));
+  };
+};
+$('#ac-load').onclick = () => {
+  if (!S.aircraft.length) return toast('Aún no hay aeronaves guardadas: usa "Agregar aeronave"');
+  const draw = () => S.aircraft.map((a, i) => `<div class="item" data-ac="${i}"><span class="tx"><b>${esc(acLabel(a))}</b><small>TAS ${num(a.tas)} kt · ${num(a.ff, 1)} ${a.unit}/h · ${num(a.fuel)} ${a.unit} a bordo · reserva ${num(a.res)} min</small></span><button class="mini" data-del="${i}" type="button" aria-label="Eliminar">✕</button></div>`).join('');
+  const body = openModal('Cargar aeronave', `<div id="ac-list" class="list">${draw()}</div>`);
+  body.onclick = e => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.stopPropagation(); const a = S.aircraft[+del.dataset.del];
+      if (!confirm(`¿Eliminar ${acLabel(a)} de las aeronaves guardadas?`)) return;
+      S.aircraft.splice(+del.dataset.del, 1); save();
+      if (!S.aircraft.length) return closeModal();
+      $('#ac-list', body).innerHTML = draw(); return;
+    }
+    const it = e.target.closest('[data-ac]'); if (!it) return;
+    const a = S.aircraft[+it.dataset.ac]; S.ac = { ...S.ac, ...a }; save(); fillForm(); renderNavlog(); renderNav(); closeModal(); toast('Aeronave cargada: ' + acLabel(a));
+  };
+};
 $('#p-cruise').oninput = e => { S.plan.cruise = parseFloat(e.target.value) || 0; save(); renderNavlog(); };
 $('#p-dep').oninput = e => { S.plan.depTime = e.target.value; save(); renderNavlog(); };
 
