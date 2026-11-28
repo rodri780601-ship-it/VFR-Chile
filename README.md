@@ -48,6 +48,7 @@ Los datos provienen del servicio del Mapa Interactivo del IFIS (`https://aipchil
 - La app pide ese archivo a la red primero (`sw.js`), así que los cambios llegan sin subir la versión del service worker.
 - Si el formato del PDF cambia tanto que se interpretan pocas zonas, el script falla y no toca los datos existentes.
 - Las zonas definidas con arcos, radiales o coordenadas con errores se listan, pero no se dibujan ni se comparan con la ruta (geometría `null`).
+- `data/pistas.js` (cabeceras, largo, ancho y superficie de pista) lo genera `tools/update_pistas.py` desde las tablas AD 2 / AD 3 del AIP; lo usa el botón SOS del mapa. Los teléfonos salen del campo de observaciones de `data/aerodromos.js`.
 - Ejecución local: `pip install -r tools/requirements.txt && python tools/update_airspace.py`.
 
 ## Fuentes de datos

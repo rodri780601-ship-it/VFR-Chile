@@ -14,6 +14,7 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+  <script>try{var t=localStorage.getItem("vfrchile.theme");if(t==="light"){document.documentElement.dataset.theme="light";}}catch(e){}</script>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -26,6 +27,10 @@
       <span id="net-pill" class="pill">En línea</span>
       <span id="gps-pill" class="pill off">GPS</span>
       <button id="btn-install" class="pill btn-pill hidden" type="button">Instalar</button>
+      <button id="btn-theme" class="icon-btn" type="button" aria-label="Cambiar a modo claro" title="Modo claro / oscuro">
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </button>
       <button id="btn-info" class="icon-btn" type="button" aria-label="Información">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
       </button>
@@ -37,6 +42,7 @@
     <section id="v-mapa" class="view active">
       <div id="map"></div>
       <div class="map-tools">
+        <button id="map-sos" class="fab sos" type="button" title="SOS: aeródromo más cercano" aria-label="SOS">SOS</button>
         <button id="map-gps" class="fab" type="button" title="Centrar en mi posición">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         </button>
@@ -225,6 +231,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
   <script src="data/aerodromos.js"></script>
+  <script src="data/pistas.js" onerror="window.PISTAS=null"></script>
   <script src="data/espacio-aereo.js" onerror="window.ESPACIO_AEREO=null"></script>
   <script src="js/app.js"></script>
 </body>

@@ -762,6 +762,98 @@ const MAP = {
     } catch (e) { btn.classList.remove('on'); toast('No se pudo consultar METAR'); }
   }
 };
+/* ------------------------------------------------------------------ SOS: aeródromo más cercano */
+const PI = (window.PISTAS && window.PISTAS.ad) || {};
+function adPhones(a) {
+  const out = [];
+  String(a.o || '').split(/\r?\n/).forEach(line => {
+    if (!/TEL|CEL|FONO|FONE/i.test(line) || /^\s*FAX/i.test(line)) return;
+    const label = line.replace(/(?<![A-Za-z\d])\+?\(?\d[\d\s\-()/+.]{5,}.*$/, '').replace(/[:\s]+$/, '').trim() || 'Teléfono';
+    const nums = [];
+    (line.match(/(?<![A-Za-z\d])\+?\(?\d[\d\s\-()]{6,}\d/g) || []).forEach(n => {
+      const parts = n.split(/\s*-\s*/), largos = parts.filter(p => p.replace(/\D/g, '').length >= 8);
+      if (largos.length >= 2) nums.push(...largos); else nums.push(n);
+    });
+    nums.forEach(n => {
+      const d = n.replace(/\D/g, ''); if (d.length < 7) return;
+      const tel = n.trim().startsWith('+') ? '+' + d : d.startsWith('56') && d.length >= 11 ? '+' + d : d.length === 9 || d.length === 8 ? '+56' + d : d;
+      if (!out.some(o => o.tel === tel)) out.push({ label: label.slice(0, 40), show: n.trim().replace(/\s+/g, ' '), tel });
+    });
+  });
+  return out.slice(0, 6);
+}
+function sosCandidates(pos) {
+  return AD.filter(a => a.la != null && a.t !== 'H' && !a.x).map(a => ({ a, d: distNM(pos, a) })).sort((x, y) => x.d - y.d).slice(0, 3);
+}
+function getFix() {
+  return new Promise(res => {
+    if (NAV.on && NAV.pos) return res({ ...NAV.pos, live: true });
+    if (!navigator.geolocation) return res(NAV.pos ? { ...NAV.pos, live: false } : null);
+    navigator.geolocation.getCurrentPosition(p => res({ la: p.coords.latitude, lo: p.coords.longitude, live: true }),
+      () => res(NAV.pos ? { ...NAV.pos, live: false } : null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
+  });
+}
+const SOS = {
+  layer: null,
+  clear() { if (this.layer) this.layer.clearLayers(); $('#map-sos').classList.remove('on'); },
+  async start() {
+    toast('SOS: buscando tu posición…');
+    let pos = await getFix();
+    if (!pos) {
+      if (!MAP.map || !confirm('No se pudo obtener la posición GPS. ¿Usar el centro del mapa como posición?')) return toast('Sin posición GPS: activa la ubicación del teléfono');
+      const c = MAP.map.getCenter(); pos = { la: c.lat, lo: c.lng, live: false, centro: true };
+    }
+    this.show(pos, 0);
+  },
+  show(pos, k) {
+    const cands = sosCandidates(pos), { a, d } = cands[k];
+    const gs = NAV.gs > 30 ? NAV.gs : (+S.ac.tas || 100);
+    if (MAP.map) {
+      if (!this.layer) this.layer = L.layerGroup().addTo(MAP.map);
+      this.layer.clearLayers();
+      const ll = [[pos.la, pos.lo], [a.la, a.lo]];
+      L.polyline(ll, { color: '#fff', weight: 9, opacity: .85 }).addTo(this.layer);
+      L.polyline(ll, { color: '#e11d48', weight: 5, opacity: 1 }).addTo(this.layer);
+      L.circleMarker([a.la, a.lo], { radius: 9, color: '#fff', weight: 2, fillColor: '#e11d48', fillOpacity: 1 }).addTo(this.layer)
+        .bindTooltip(`${a.i} · ${num(d, 1)} NM`, { permanent: true, direction: 'top', offset: [0, -8] });
+      $('#map-sos').classList.add('on');
+      showView('v-mapa');
+      setTimeout(() => { MAP.map.invalidateSize(); MAP.map.fitBounds(ll, { padding: [60, 60], maxZoom: 12 }); }, 80);
+    }
+    const ph = adPhones(a), rw = PI[a.i] || [];
+    const rwHtml = rw.length ? rw.map(r => `<div class="rwy"><b>${r.c.length ? r.c.map(esc).join(' / ') : 'cabeceras: ver AIP'}</b>
+        <span>${num(r.l)} × ${r.w} m${r.s ? ' · ' + esc(r.s) : ''}${r.b ? ' · ' + r.b.map(x => hdg(x) + '°M').join(' / ') : ''}</span></div>`).join('')
+      : '<p class="muted">Sin datos de pista en el AIP cargado: consulta la ficha del aeródromo.</p>';
+    const body = openModal(`SOS · ${a.i}`, `
+      <div class="sos-head"><b>${esc(a.n)}</b><div class="muted">${TIPO[a.t] || a.t}${a.us ? ' · uso ' + esc(a.us) : ''}${a.r ? ' · ' + esc(a.r) : ''}</div></div>
+      <div class="sos-big"><div><span>DISTANCIA</span><b>${num(d, 1)} NM</b></div><div><span>RUMBO</span><b>${hdg(bearing(pos, a) - (+S.ac.mvar || 0))}° M</b></div><div><span>ETE</span><b>${hmm(d / gs)}</b></div></div>
+      ${pos.live ? '' : `<div class="alert warn">${pos.centro ? 'Posición tomada del centro del mapa.' : 'Sin señal GPS actual: se usó la última posición conocida.'}</div>`}
+      <h3>Pista${rw.length > 1 ? 's' : ''}</h3>${rwHtml}
+      <div class="kv"><span>Elevación</span><b>${a.e != null ? num(a.e) + ' ft' : '—'}</b>
+        ${a.q ? `<span>Frecuencia</span><b>${esc(a.q)}${a.qd ? ' · ' + esc(a.qd) : ''}</b>` : ''}
+        <span>Horario</span><b>${esc(a.h || '—')}</b></div>
+      <h3>Teléfonos</h3>
+      ${ph.length ? ph.map(p => `<a class="btn call" href="tel:${esc(p.tel)}"><span>${esc(p.label)}</span><b>${esc(p.show)}</b></a>`).join('') : '<p class="muted">El AIP no publica teléfono para este aeródromo.</p>'}
+      <div class="alert bad" style="margin-top:12px">Emergencia: frecuencia 121.5 MHz · transponder 7700. Verifica por radio el estado de la pista y la autorización; los datos de pista provienen del AIP y pueden no estar vigentes.</div>
+      <div class="btn-grid" style="margin-top:12px">
+        <button class="btn primary" data-s="direct" type="button">Directo a ${esc(a.i)}</button>
+        <button class="btn" data-s="info" type="button">Ficha</button>
+        <button class="btn" data-s="again" type="button">Recalcular</button>
+        <button class="btn danger" data-s="clear" type="button">Quitar ruta SOS</button>
+      </div>
+      ${cands.length > 1 ? `<h3>Otras opciones</h3><div class="list">${cands.map((c, i) => i === k ? '' : `<button class="item" data-alt="${i}" type="button"><span class="ic">${c.a.i}</span><span class="tx"><b>${esc(c.a.n)}</b><small>${PI[c.a.i] ? num(PI[c.a.i][0].l) + ' m' : 'sin datos de pista'}</small></span><span class="rt">${num(c.d, 1)} NM</span></button>`).join('')}</div>` : ''}`);
+    body.onclick = e => {
+      const alt = e.target.closest('[data-alt]'); if (alt) return this.show(pos, +alt.dataset.alt);
+      const b = e.target.closest('[data-s]'); if (!b) return;
+      if (b.dataset.s === 'direct') { closeModal(); directTo({ i: a.i }); }
+      else if (b.dataset.s === 'info') { closeModal(); showAd(a.i); }
+      else if (b.dataset.s === 'again') { closeModal(); this.start(); }
+      else if (b.dataset.s === 'clear') { closeModal(); this.clear(); }
+    };
+  }
+};
+$('#map-sos').onclick = () => SOS.start();
+
 $('#map-gps').onclick = () => {
   if (!NAV.pos) { NAV.start(); toast('Buscando posición GPS…'); MAP.follow = true; return; }
   MAP.follow = !MAP.follow; $('#map-gps').classList.toggle('on', MAP.follow);
@@ -902,6 +994,7 @@ function clearRoute() {
   const P = S.plan; P.dep = null; P.wps = []; P.dest = null; P.alt = null; P.winds = []; S.terr = null;
   NAV.route = []; NAV.idx = 1; NAV.direct = null; NAV.directFrom = null;
   if (MAP.trail) MAP.trail.setLatLngs([]);
+  SOS.clear();
   if (MAP.map) MAP.map.closePopup();
   planChanged(); renderNav();
 }
@@ -1021,6 +1114,18 @@ function drawHsi(trk, brgT, dtkT) {
 }
 
 /* ------------------------------------------------------------------ información, instalación, SW */
+/* Tema claro / oscuro (se recuerda en el dispositivo) */
+function applyTheme(t) {
+  const light = t === 'light';
+  if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = light ? '#dfe6ef' : '#0b1320';
+  const b = $('#btn-theme'); if (b) b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
+}
+applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+$('#btn-theme').onclick = () => {
+  const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  applyTheme(t); try { localStorage.setItem('vfrchile.theme', t); } catch (e) { }
+};
 $('#btn-info').onclick = () => {
   openModal('Acerca de VFR Chile', `<p>Herramienta de apoyo para planificar vuelos VFR en Chile.</p>
     <div class="kv"><span>Aeródromos</span><b>${AD.length} registros del IFIS / AIP Chile (DGAC), extraídos el ${esc(window.AD_FECHA || '')}</b>

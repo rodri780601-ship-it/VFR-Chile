@@ -34,9 +34,12 @@ jobs:
       - name: Regenerar data/espacio-aereo.js
         run: python tools/update_airspace.py
 
+      - name: Regenerar data/pistas.js (largo y cabeceras)
+        run: python tools/update_pistas.py
+
       - name: Publicar si cambió
         run: |
-          if git diff --quiet -- data/espacio-aereo.js; then
+          if git diff --quiet -- data/espacio-aereo.js data/pistas.js; then
             echo "Sin cambios en el AIP."
             exit 0
           fi
@@ -44,6 +47,6 @@ jobs:
           AMDT=$(grep -o '"amdt":[0-9]*' data/espacio-aereo.js | head -1 | cut -d: -f2)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/espacio-aereo.js
-          git commit -m "AIP Chile: actualiza zonas P/R/D y cartas (AMDT ${AMDT}, ${FECHA})"
+          git add data/espacio-aereo.js data/pistas.js
+          git commit -m "AIP Chile: actualiza zonas P/R/D, cartas y pistas (AMDT ${AMDT}, ${FECHA})"
           git push
