@@ -39,12 +39,15 @@ main{flex:1;position:relative;overflow:hidden}
 .view.scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 12px 24px}
 
 /* tab bar */
-.tabbar{flex:none;display:grid;grid-template-columns:repeat(5,1fr);background:#08101b;border-top:1px solid var(--line);
-  padding-bottom:var(--safe-b)}
-.tabbar button{background:none;border:0;height:var(--tab-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  color:var(--muted);font-size:11px;cursor:pointer}
+/* menú arriba (debajo de la barra superior), fondo blanco */
+.topbar{order:0}
+.tabbar{order:1;flex:none;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-bottom:1px solid #cfd8e3;
+  box-shadow:0 2px 6px rgba(0,0,0,.25);position:relative;z-index:20}
+main{order:2}
+.tabbar button{background:none;border:0;border-bottom:3px solid transparent;height:var(--tab-h);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  color:#4b5b72;font-size:11px;font-weight:600;cursor:pointer}
 .tabbar svg{width:24px;height:24px;fill:currentColor}
-.tabbar button.active{color:var(--accent)}
+.tabbar button.active{color:#0b1320;background:#fff4cc;border-bottom-color:var(--accent)}
 
 /* cards & forms */
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
@@ -186,7 +189,7 @@ table.fc{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numer
 .kv span{color:var(--muted)}
 .obs{white-space:pre-wrap;font-size:13px;background:var(--panel2);border-radius:10px;padding:10px;margin-top:8px}
 
-.toast{position:fixed;left:50%;bottom:calc(var(--tab-h) + var(--safe-b) + 14px);transform:translateX(-50%) translateY(20px);opacity:0;
+.toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 24px);transform:translateX(-50%) translateY(20px);opacity:0;
   background:#f5f7fb;color:#0b1320;padding:9px 15px;border-radius:12px;font-size:14px;font-weight:600;z-index:3000;pointer-events:none;transition:.25s;max-width:90vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
