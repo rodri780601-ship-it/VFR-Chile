@@ -375,19 +375,39 @@ function computePlan() {
   return { pts, legs, dist: cumD, ete: cum, trip, taxi, reserve, altLeg, required, fuel: +ac.fuel || 0, t0, eta: new Date(t0.getTime() + cum * 3600e3) };
 }
 
+/* Niveles de crucero VFR — AIP Chile ENR 1.7-3 (tabla de niveles por derrota magnética) y ENR 1.2 punto 7:
+   sobre 900 m (3.000 ft) del terreno o agua, el vuelo VFR horizontal va al nivel que corresponde a su curso magnético.
+   Derrota 030°–209°: impares + 500 ft (3.500, 5.500 … 19.500).  Derrota 210°–029°: pares + 500 ft (4.500, 6.500 … 18.500). */
+function vfrLevelsFor(mc) {
+  const odd = mc >= 30 && mc < 210, out = [];
+  for (let f = odd ? 3500 : 4500; f <= 19500; f += 2000) out.push(f);
+  return { odd, list: out, rango: odd ? '030°–209°' : '210°–029°', tipo: odd ? 'impares + 500 ft (3.500, 5.500, 7.500…)' : 'pares + 500 ft (4.500, 6.500, 8.500…)' };
+}
+function vfrLevel(l, i, cr, terr) {
+  const mc = norm(l.tc - (+S.ac.mvar || 0)), L = vfrLevelsFor(mc);
+  const tl = terr && terr.legs[i], ground = tl ? tl.max : Math.max(l.a.e || 0, l.b.e || 0);
+  const min = tl ? tl.msa : 0;
+  const cands = L.list.filter(f => f >= min);
+  let sug = null;
+  if (cands.length) sug = cr ? cands.reduce((b, f) => Math.abs(f - cr) < Math.abs(b - cr) || (Math.abs(f - cr) === Math.abs(b - cr) && f > b) ? f : b) : cands[0];
+  const valid = L.list.includes(cr), aplica = cr > ground + 3000;
+  return { mc, ...L, sug, valid, aplica, ground, min, terrOk: !!tl };
+}
 function renderNavlog() {
   const c = computePlan(), u = S.ac.unit;
   const sum = $('#route-sum');
   if (!c) { $('#navlog').innerHTML = '<p class="muted">Elige origen y destino para calcular el navlog.</p>'; $('#totals').innerHTML = ''; $('#warnings').innerHTML = ''; sum.textContent = ''; renderTerr(null); return; }
   sum.textContent = `${num(c.dist)} NM · ${hmm(c.ete)}`;
+  const crz = +S.plan.cruise || 0, terr = TERR.get(c.pts), lv = c.legs.map((l, i) => vfrLevel(l, i, crz, terr));
   $('#navlog').innerHTML = `<div class="tbl-wrap"><table class="navlog"><thead><tr>
-    <th>Tramo</th><th>TC</th><th>Dist</th><th>Viento °/kt</th><th>WCA</th><th>MH</th><th>GS</th><th>ETE</th><th>ETA</th><th>Comb.</th></tr></thead><tbody>
+    <th>Tramo</th><th>TC</th><th>Dist</th><th>Viento °/kt</th><th>WCA</th><th>MH</th><th>GS</th><th>ETE</th><th>ETA</th><th>Comb.</th><th>Nivel VFR</th></tr></thead><tbody>
     ${c.legs.map((l, i) => `<tr><td><b>${esc(l.a.id)}</b> → <b>${esc(l.b.id)}</b></td><td>${hdg(l.tc)}</td><td>${num(l.d, 1)}</td>
       <td><input class="wind" data-leg="${i}" inputmode="numeric" placeholder="DDD/VV" value="${l.w ? String(Math.round(l.w.d)).padStart(3, '0') + '/' + Math.round(l.w.s) : ''}"></td>
-      <td>${l.wca ? (l.wca > 0 ? '+' : '') + num(l.wca) + '°' : '0°'}</td><td class="hdg">${hdg(l.mh)}</td><td>${num(l.gs)}</td><td>${hmm(l.ete)}</td><td>${hhmm(l.eta)}</td><td>${num(l.fuel, 1)}</td></tr>`).join('')}
-    ${c.altLeg ? `<tr><td class="muted">Alt. → <b>${esc(resolve(S.plan.alt).id)}</b></td><td>${hdg(c.altLeg.tc)}</td><td>${num(c.altLeg.d, 1)}</td><td class="muted">s/viento</td><td></td><td class="hdg">${hdg(c.altLeg.mh)}</td><td>${num(S.ac.tas)}</td><td>${hmm(c.altLeg.ete)}</td><td></td><td>${num(c.altLeg.fuel, 1)}</td></tr>` : ''}
+      <td>${l.wca ? (l.wca > 0 ? '+' : '') + num(l.wca) + '°' : '0°'}</td><td class="hdg">${hdg(l.mh)}</td><td>${num(l.gs)}</td><td>${hmm(l.ete)}</td><td>${hhmm(l.eta)}</td><td>${num(l.fuel, 1)}</td><td class="lvl ${lv[i].valid ? 'ok' : lv[i].aplica ? 'bad' : ''}" title="Curso ${hdg(lv[i].mc)}° M · niveles ${lv[i].tipo}">${lv[i].sug ? num(lv[i].sug) : '—'}${lv[i].valid ? ' ✓' : lv[i].aplica ? ' ⚠' : ''}</td></tr>`).join('')}
+    ${c.altLeg ? `<tr><td class="muted">Alt. → <b>${esc(resolve(S.plan.alt).id)}</b></td><td>${hdg(c.altLeg.tc)}</td><td>${num(c.altLeg.d, 1)}</td><td class="muted">s/viento</td><td></td><td class="hdg">${hdg(c.altLeg.mh)}</td><td>${num(S.ac.tas)}</td><td>${hmm(c.altLeg.ete)}</td><td></td><td>${num(c.altLeg.fuel, 1)}</td><td></td></tr>` : ''}
     </tbody></table></div>
-    <p class="note">TC rumbo verdadero · WCA corrección por viento · MH rumbo magnético a volar · GS velocidad sobre tierra (kt) · viento en formato "desde/velocidad", ej. 230/15.</p>`;
+    <p class="note">TC rumbo verdadero · WCA corrección por viento · MH rumbo magnético a volar · GS velocidad sobre tierra (kt) · viento en formato "desde/velocidad", ej. 230/15.<br>Nivel VFR: nivel sugerido según el curso magnético del tramo (AIP ENR 1.7-3: 030°–209° impares + 500 ft, 210°–029° pares + 500 ft), obligatorio sobre 3.000 ft del terreno (ENR 1.2). ✓ tu crucero corresponde · ⚠ no corresponde.${terr ? '' : ' Calcula la altitud mínima para que la sugerencia considere el relieve.'}</p>${(() => { const u = [...new Set(lv.map(x => x.sug))]; return u.length === 1 && u[0] && u[0] !== crz ? `<div class="alert warn" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Nivel VFR sugerido para toda la ruta: <b>${num(u[0])} ft</b></span><button id="lvl-apply" class="btn small" type="button">Usar</button></div>` : ''; })()}`;
+  const la = $('#lvl-apply'); if (la) la.onclick = () => { const u = lv[0].sug; S.plan.cruise = u; $('#p-cruise').value = u; save(); renderNavlog(); toast('Crucero: ' + num(u) + ' ft'); };
   $$('#navlog input.wind').forEach(inp => inp.onchange = () => {
     const i = +inp.dataset.leg, w = inp.value.trim() ? parseWind(inp.value) : null;
     if (inp.value.trim() && !w) { toast('Formato de viento: 230/15'); return; }
@@ -420,6 +440,13 @@ function renderNavlog() {
   c.pts.forEach(p => { if (p.ad && p.ad.x) W.push(['bad', `${p.id} figura como CERRADO en el AIP.`]); if (p.ad && !p.ad.p) W.push(['warn', `${p.id} es de uso privado: requiere autorización del administrador${p.ad.ad ? ' (' + p.ad.ad + ')' : ''}.`]); });
   const cr = +S.plan.cruise || 0, maxE = Math.max(...c.pts.map(p => p.e || 0));
   if (cr && cr < maxE + 1000) W.push(['warn', `La altitud de crucero (${num(cr)} ft) es baja respecto de la elevación de los aeródromos de la ruta (${num(maxE)} ft). Revisa el terreno en la carta.`]);
+  lv.forEach((x, i) => {
+    const l = c.legs[i], tramo = `${l.a.id} → ${l.b.id} (curso ${hdg(x.mc)}° M)`;
+    if (cr && x.aplica && !x.valid) W.push(['warn', `Tramo ${tramo}: según el AIP (ENR 1.7-3) la derrota ${x.rango} usa niveles VFR ${x.tipo}. Tu crucero de ${num(cr)} ft no corresponde${x.sug ? `; sugerido ${num(x.sug)} ft` : ''}${x.terrOk && x.sug && x.sug > cr ? ' (considera la altitud mínima del tramo)' : ''}.`]);
+    else if (cr && !x.aplica && !x.valid) W.push(['ok', `Tramo ${tramo}: a ${num(cr)} ft vas a menos de 3.000 ft sobre el terreno, donde la regla de niveles no es obligatoria (ENR 1.2). Si subes, usa ${x.tipo.split(' (')[0]}.`]);
+  });
+  if (lv.length > 1 && lv.some(x => x.odd) && lv.some(x => !x.odd)) W.push(['warn', `La ruta cambia de semicírculo (${lv.map((x, i) => c.legs[i].b.id + ': ' + (x.odd ? 'impar' : 'par')).join(', ')}): ajusta el nivel de crucero en cada tramo.`]);
+  if (cr > 19500) W.push(['bad', `Sobre FL195 el espacio aéreo es clase A: no se permite vuelo VFR.`]);
   zoneWarnings(c.pts, cr).forEach(w => W.push(w));
   $('#warnings').innerHTML = W.map(([k, t]) => `<div class="alert ${k}">${esc(t)}</div>`).join('');
   renderTerr(c);
@@ -522,9 +549,9 @@ $('#saved-list').onclick = e => {
 };
 /* planes de ejemplo: se cargan con un toque y se recorren con "Simular" (10×) */
 const EJEMPLOS = [
-  { name: 'Santiago → Viña del Mar', desc: 'Cruce de la Cordillera de la Costa · terreno alto, ideal para ver la altitud mínima', cruise: 7500, dep: 'SCTB', dest: 'SCVM', alt: 'SCSN', winds: ['270/10'] },
+  { name: 'Santiago → Viña del Mar', desc: 'Cruce de la Cordillera de la Costa · terreno alto, ideal para ver la altitud mínima', cruise: 8500, dep: 'SCTB', dest: 'SCVM', alt: 'SCSN', winds: ['270/10'] },
   { name: 'Santiago → Rancagua', desc: 'Vuelo corto por el Valle Central (~50 NM) · prueba rápida', cruise: 5500, dep: 'SCTB', dest: 'SCRG', alt: null, winds: [] },
-  { name: 'Santiago → Chillán vía Rancagua', desc: 'Ruta larga con un punto intermedio y alternativa en Concepción', cruise: 6500, dep: 'SCTB', wps: ['SCRG'], dest: 'SCCH', alt: 'SCIE', winds: ['180/8', '200/12'] }
+  { name: 'Santiago → Chillán vía Rancagua', desc: 'Ruta larga con un punto intermedio y alternativa en Concepción', cruise: 7500, dep: 'SCTB', wps: ['SCRG'], dest: 'SCCH', alt: 'SCIE', winds: ['180/8', '200/12'] }
 ];
 function renderExamples() {
   $('#examples').innerHTML = EJEMPLOS.map((x, i) => `<div class="item" data-ex="${i}"><span class="tx"><b>${esc(x.name)}</b><small>${esc(x.desc)}</small></span><button class="mini" data-sim="${i}" type="button" aria-label="Cargar y simular" title="Cargar y simular">▶</button></div>`).join('');

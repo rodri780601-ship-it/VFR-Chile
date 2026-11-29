@@ -253,3 +253,8 @@ a.btn.call b{font-size:16px;color:#16a34a}
 /* hora de salida 24 h: fecha + HH:MM */
 .dt-row{display:grid;grid-template-columns:1fr 92px;gap:6px}
 .dt-row input.bad{border-color:#dc2626;box-shadow:0 0 0 1px #dc2626}
+
+/* nivel VFR sugerido en el navlog */
+.navlog td.lvl{font-weight:700}
+.navlog td.lvl.ok{color:#22c55e}
+.navlog td.lvl.bad{color:#f59e0b}
