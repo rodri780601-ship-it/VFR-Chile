@@ -449,6 +449,22 @@ function renderNavlog() {
   if (cr > 19500) W.push(['bad', `Sobre FL195 el espacio aéreo es clase A: no se permite vuelo VFR.`]);
   zoneWarnings(c.pts, cr).forEach(w => W.push(w));
   $('#warnings').innerHTML = W.map(([k, t]) => `<div class="alert ${k}">${esc(t)}</div>`).join('');
+  /* solo si la ruta realmente cruza una zona en conflicto con el crucero */
+  const cruza = zonesOnRoute(c.pts).filter(z => !cr || zVert(z, cr) !== false), cruzaIds = new Set(cruza.map(z => z.id));
+  const av = cruza.length ? avoidRoute(c.pts, cr) : null;
+  if (av) {
+    const extra = av.total - av.base;
+    const div = document.createElement('div'); div.className = 'alert ' + (av.total > av.base ? 'warn' : 'bad'); div.id = 'avoid-box';
+    div.innerHTML = (av.total > av.base ? `<b>Ruta alternativa más corta que evita las zonas P/R/D en conflicto con tu crucero:</b> ${num(av.total, 1)} NM (+${num(extra, 1)} NM, ${av.legs.reduce((s, l) => s + (l ? l.length : 0), 0)} puntos de desvío, margen ${AVOID.margin} NM).` : '<b>No se encontró un desvío.</b>')
+      + (av.sinSalida ? ' Algún tramo no tiene salida sin cruzar zonas: cambia el crucero o los puntos de ruta.' : '')
+      + (av.noEvitables.some(id => cruzaIds.has(id)) ? ` No se pueden evitar porque contienen un punto de la ruta: ${av.noEvitables.filter(id => cruzaIds.has(id)).map(esc).join(', ')}.` : '')
+      + (av.total > av.base ? '<div class="btn-grid" style="grid-template-columns:1fr 1fr;margin-top:8px"><button id="av-map" class="btn small" type="button">Ver en el mapa</button><button id="av-apply" class="btn small primary" type="button">Usar esta ruta</button></div>' : '')
+      + '<div class="note" style="margin-top:6px">Solo considera las zonas dibujadas del ENR 5.1; las que no tienen geometría no se evitan. Revisa la ruta resultante en la carta.</div>';
+    $('#warnings').prepend(div);
+    const bm = $('#av-map'), ba = $('#av-apply');
+    if (bm) bm.onclick = () => { showView('v-mapa'); setTimeout(() => { if (MAP.map) { MAP.map.invalidateSize(); MAP.showSuggest(av.full); } }, 80); };
+    if (ba) ba.onclick = () => applyAvoid(av);
+  }
   renderTerr(c);
 }
 
@@ -753,6 +769,115 @@ function zoneWarnings(pts, cr) {
   return W;
 }
 
+/* ------------------------------------------------------------------ RUTA ALTERNATIVA QUE EVITA ZONAS P/R/D */
+/* Camino más corto que rodea las zonas en conflicto con el crucero (las que no se pueden sobrevolar o cuyos
+   límites dependen del terreno). Cada zona se convierte en un polígono convexo con 1 NM de margen y se busca
+   el camino mínimo con un grafo de visibilidad (Dijkstra). Los puntos del plan se mantienen; solo se agregan
+   puntos de desvío entre ellos. */
+const AVOID = { margin: 1, cache: null };
+function hull(P) {
+  const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function segCross(a, b, c, d) {   // cruce propio de los segmentos ab y cd (tocar en un extremo no cuenta)
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), e = 1e-9;
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e));
+}
+function inConvex(p, poly) {   // estrictamente dentro de un polígono convexo (antihorario)
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) <= 1e-7) return false;
+  }
+  return true;
+}
+function avoidRoute(pts, cr) {
+  const key = JSON.stringify([pts.map(p => [+p.la.toFixed(4), +p.lo.toFixed(4)]), cr, EA && EA.hash]);
+  if (AVOID.cache && AVOID.cache.key === key) return AVOID.cache.val;
+  const conflict = ZN.filter(z => z.g && (!cr || zVert(z, cr) !== false));
+  const lat0 = pts.reduce((s, p) => s + p.la, 0) / pts.length, k = Math.cos(lat0 * D2R);
+  const P = (la, lo) => [lo * 60 * k, la * 60], U = q => ({ la: q[1] / 60, lo: q[0] / (60 * k) });
+  const m = AVOID.margin, R8 = m / Math.cos(Math.PI / 8);
+  const obs = conflict.map(z => {
+    let poly;
+    if (z.c) {   // círculo: 12 lados circunscritos
+      const c = P(z.c[0], z.c[1]), r = (z.c[2] + m) / Math.cos(Math.PI / 12);
+      poly = Array.from({ length: 12 }, (_, i) => [c[0] + r * Math.cos(i * Math.PI / 6), c[1] + r * Math.sin(i * Math.PI / 6)]);
+    } else {
+      const h = hull(z.g[0].map(q => P(q[0], q[1])));
+      poly = hull(h.flatMap(v => Array.from({ length: 8 }, (_, i) => [v[0] + R8 * Math.cos(i * Math.PI / 4), v[1] + R8 * Math.sin(i * Math.PI / 4)])));
+    }
+    const xs = poly.map(q => q[0]), ys = poly.map(q => q[1]);
+    return { z, poly, bb: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
+  const hits = (a, b, list) => list.filter(o => {
+    if (Math.max(a[0], b[0]) < o.bb[0] || Math.min(a[0], b[0]) > o.bb[2] || Math.max(a[1], b[1]) < o.bb[1] || Math.min(a[1], b[1]) > o.bb[3]) return false;
+    for (let i = 0; i < o.poly.length; i++) if (segCross(a, b, o.poly[i], o.poly[(i + 1) % o.poly.length])) return true;
+    return inConvex([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], o.poly);
+  });
+  const legs = [], noEvitables = new Set();
+  let changed = false;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const A = P(pts[i].la, pts[i].lo), B = P(pts[i + 1].la, pts[i + 1].lo);
+    // una zona que contiene el origen o el destino del tramo no se puede evitar
+    const usable = obs.filter(o => { const inside = inConvex(A, o.poly) || inConvex(B, o.poly); if (inside) noEvitables.add(o.z.id); return !inside; });
+    if (!hits(A, B, usable).length) { legs.push([]); continue; }
+    let set = hits(A, B, usable), path = null;
+    for (let it = 0; it < 6; it++) {
+      // nodos: extremos del tramo + vértices de los obstáculos que no quedan dentro de otro
+      const nodes = [A, B];
+      set.forEach(o => o.poly.forEach(v => { if (!set.some(o2 => o2 !== o && inConvex(v, o2.poly))) nodes.push(v); }));
+      const n = nodes.length, dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+      dist[0] = 0;
+      for (;;) {
+        let u = -1;
+        for (let j = 0; j < n; j++) if (!done[j] && (u < 0 || dist[j] < dist[u])) u = j;
+        if (u < 0 || dist[u] === Infinity || u === 1) break;
+        done[u] = true;
+        for (let v = 0; v < n; v++) {
+          if (done[v] || v === u) continue;
+          const d = dist[u] + Math.hypot(nodes[u][0] - nodes[v][0], nodes[u][1] - nodes[v][1]);
+          if (d >= dist[v] || hits(nodes[u], nodes[v], set).length) continue;
+          dist[v] = d; prev[v] = u;
+        }
+      }
+      if (dist[1] === Infinity) { path = null; break; }
+      const seq = []; for (let v = 1; v !== -1; v = prev[v]) seq.unshift(nodes[v]);
+      // ¿el desvío entra en zonas que no estaban consideradas? se agregan y se recalcula
+      const extra = new Set();
+      for (let j = 0; j < seq.length - 1; j++) hits(seq[j], seq[j + 1], usable).forEach(o => { if (!set.includes(o)) extra.add(o); });
+      path = seq;
+      if (!extra.size) break;
+      set = set.concat([...extra]);
+    }
+    if (!path) { legs.push(null); continue; }
+    legs.push(path.slice(1, -1).map(U));
+    changed = true;
+  }
+  const len = arr => arr.reduce((s, p, i) => i ? s + distNM(arr[i - 1], p) : 0, 0);
+  const full = [];
+  pts.forEach((p, i) => { full.push(p); if (i < legs.length && legs[i]) full.push(...legs[i]); });
+  const val = changed ? { legs, full, base: len(pts), total: len(full), noEvitables: [...noEvitables], sinSalida: legs.some(l => l === null) } : (legs.some(l => l === null) ? { legs, full: pts, base: len(pts), total: len(pts), noEvitables: [...noEvitables], sinSalida: true } : null);
+  AVOID.cache = { key, val };
+  return val;
+}
+function applyAvoid(av) {
+  const P = S.plan, orig = [P.dep, ...P.wps, P.dest];
+  let k = 0;
+  const wps = [];
+  orig.forEach((p, i) => {
+    if (i > 0 && i < orig.length - 1) wps.push(p);
+    if (i < av.legs.length && av.legs[i]) av.legs[i].forEach(q => wps.push({ n: 'DESV' + (++k), la: +q.la.toFixed(5), lo: +q.lo.toFixed(5) }));
+  });
+  P.wps = wps; P.winds = []; MAP.clearSuggest(); planChanged();
+  toast(`Ruta con ${k} punto${k === 1 ? '' : 's'} de desvío`);
+}
+
 /* ------------------------------------------------------------------ MAPA */
 const MAP = {
   map: null, zoneLayer: null, adLayer: null, routeLayer: null, metarLayer: null, own: null, trail: null, base: {},
@@ -768,6 +893,7 @@ const MAP = {
     if (!this.base[S.map.layer]) S.map.layer = 'osm';   // p. ej. quien tenía guardada la capa satelital ya retirada
     this.base[S.map.layer].addTo(m);
     this.zoneLayer = L.layerGroup().addTo(m);
+    this.sugLayer = L.layerGroup().addTo(m);
     this.adLayer = L.layerGroup().addTo(m); this.routeLayer = L.layerGroup().addTo(m); this.metarLayer = L.layerGroup().addTo(m);
     this.trail = L.polyline([], { color: '#5fd3ff', weight: 3, opacity: .8 }).addTo(m);
     this.drawZones(); this.drawAds(); this.drawRoute();
@@ -839,8 +965,17 @@ const MAP = {
     L.popup().setLatLng(ll).setContent(`<div class="pop"><h4>Punto personalizado</h4><div class="muted">${fmtCoord(ll.lat, 'S', 'N')} ${fmtCoord(ll.lng, 'W', 'E')}</div>
       <div class="pbtns"><button class="primary" data-pa="wp" data-p="${p}">+ Punto de ruta</button><button data-pa="direct" data-p="${p}">Directo a</button></div></div>`).openOn(this.map);
   },
+  showSuggest(full) {
+    if (!this.map) return; this.sugLayer.clearLayers();
+    const ll = full.map(p => [p.la, p.lo]);
+    L.polyline(ll, { color: '#fff', weight: 7, opacity: .8 }).addTo(this.sugLayer);
+    L.polyline(ll, { color: '#16a34a', weight: 4, dashArray: '8 6' }).addTo(this.sugLayer);
+    full.forEach(p => { if (!p.id) L.circleMarker([p.la, p.lo], { radius: 5, color: '#fff', weight: 2, fillColor: '#16a34a', fillOpacity: 1 }).addTo(this.sugLayer); });
+    this.map.fitBounds(ll, { padding: [50, 50], maxZoom: 12 });
+  },
+  clearSuggest() { if (this.sugLayer) this.sugLayer.clearLayers(); },
   drawRoute() {
-    if (!this.map) return; this.routeLayer.clearLayers();
+    if (!this.map) return; this.routeLayer.clearLayers(); this.clearSuggest();
     const pts = routePts().filter(Boolean); if (pts.length < 1) return;
     const ll = pts.map(p => [p.la, p.lo]);
     if (pts.length > 1) {
