@@ -1,10 +1,10 @@
 /* Service worker de VFR Chile: app disponible sin conexión + caché de teselas de mapa vistas. */
-const VERSION = 'vfrchile-v1.5.1';
+const VERSION = 'vfrchile-v1.5.3';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'data/aerodromos.js', 'data/espacio-aereo.js', 'data/pistas.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const CDN = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 const TILES = 'vfrchile-tiles', TILE_MAX = 3000;
-const TILE_HOSTS = ['tile.openstreetmap.org', 'tile.opentopomap.org', 'server.arcgisonline.com', 'elevation-tiles-prod.s3.amazonaws.com', 's3.amazonaws.com'];
+const TILE_HOSTS = ['tile.openstreetmap.org', 'tile.opentopomap.org'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {

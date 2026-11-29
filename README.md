@@ -57,7 +57,7 @@ Los datos provienen del servicio del Mapa Interactivo del IFIS (`https://aipchil
 - Aeródromos: IFIS / AIP Chile, Dirección General de Aeronáutica Civil.
 - METAR / TAF: Aviation Weather Center (NOAA), aviationweather.gov.
 - Pronóstico y viento en altura: Open-Meteo.
-- Mapas: OpenStreetMap, OpenTopoMap, Esri.
+- Mapas: OpenStreetMap, OpenTopoMap.
 
 ## Aviso
 

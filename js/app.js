@@ -345,7 +345,7 @@ function renderDepUtc() {
 function planChanged() {
   const n = Math.max(0, routePts().length - 1);
   S.plan.winds = Array.from({ length: n }, (_, i) => S.plan.winds[i] || null);
-  save(); renderPickers(); renderWps(); renderNavlog(); MAP.drawRoute(); V3D.drawRoute(); if (NAV.on) NAV.loadRoute(); renderNav();
+  save(); renderPickers(); renderWps(); renderNavlog(); MAP.drawRoute(); if (NAV.on) NAV.loadRoute(); renderNav();
 }
 
 function parseWind(s) {
@@ -736,10 +736,10 @@ const MAP = {
     L.control.zoom({ position: 'bottomright' }).addTo(m);
     this.base = {
       osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap' }),
-      topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, crossOrigin: true, attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' }),
-      sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, crossOrigin: true, attribution: 'Imágenes © Esri' })
+      topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, crossOrigin: true, attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' })
     };
-    (this.base[S.map.layer] || this.base.osm).addTo(m);
+    if (!this.base[S.map.layer]) S.map.layer = 'osm';   // p. ej. quien tenía guardada la capa satelital ya retirada
+    this.base[S.map.layer].addTo(m);
     this.zoneLayer = L.layerGroup().addTo(m);
     this.adLayer = L.layerGroup().addTo(m); this.routeLayer = L.layerGroup().addTo(m); this.metarLayer = L.layerGroup().addTo(m);
     this.trail = L.polyline([], { color: '#5fd3ff', weight: 3, opacity: .8 }).addTo(m);
@@ -899,7 +899,6 @@ const SOS = {
   layer: null,
   clear() { if (this.layer) this.layer.clearLayers(); $('#map-sos').classList.remove('on'); },
   async start() {
-    if (V3D.on) V3D.exit();
     toast('SOS: buscando tu posición…');
     let pos = await getFix();
     if (!pos) {
@@ -958,16 +957,15 @@ const SOS = {
 $('#map-sos').onclick = () => SOS.start();
 
 $('#map-gps').onclick = () => {
-  if (V3D.on) { if (!NAV.pos) { NAV.start(); toast('Buscando posición GPS…'); } V3D.follow = true; V3D.view(true); return; }
   if (!NAV.pos) { NAV.start(); toast('Buscando posición GPS…'); MAP.follow = true; return; }
   MAP.follow = !MAP.follow; $('#map-gps').classList.toggle('on', MAP.follow);
   if (MAP.follow && MAP.map) MAP.map.setView([NAV.pos.la, NAV.pos.lo], Math.max(MAP.map.getZoom(), 10));
 };
-$('#map-route').onclick = () => { if (!routeValid()) return toast('Aún no hay ruta'); if (V3D.on) return V3D.fitRoute(); MAP.fitRoute(); };
+$('#map-route').onclick = () => { if (!routeValid()) return toast('Aún no hay ruta'); MAP.fitRoute(); };
 $('#map-metar').onclick = () => MAP.metarArea();
 $('#map-layers').onclick = () => {
   const body = openModal('Mapa', `<div class="field"><label>Mapa base</label><select id="ly-base">
-      <option value="osm">OpenStreetMap</option><option value="topo">Topográfico (OpenTopoMap)</option><option value="sat">Satélite (Esri)</option></select></div>
+      <option value="osm">OpenStreetMap</option><option value="topo">Topográfico (OpenTopoMap)</option></select></div>
     <div class="field"><label>Tipo de aeródromo a mostrar</label>
       <label class="chk"><input data-f="pub" type="checkbox"> Públicos</label>
       <label class="chk"><input data-f="pvt" type="checkbox"> Privados</label>
@@ -1061,7 +1059,6 @@ const NAV = {
     if (Date.now() - this.lastLog > 5000) { this.track.push([+f.la.toFixed(6), +f.lo.toFixed(6), this.alt != null ? Math.round(this.alt) : null, f.t]); this.lastLog = Date.now(); if (MAP.trail) MAP.trail.addLatLng([f.la, f.lo]); }
     this.sequence();
     MAP.updateOwn(this.pos, this.trk);
-    if (V3D.on) V3D.view();
     if ($('#v-vuelo').classList.contains('active')) renderNav();
   },
   sequence() {
@@ -1237,7 +1234,7 @@ $('#btn-theme').onclick = () => {
 $('#btn-info').onclick = () => {
   openModal('Acerca de VFR Chile', `<p>Herramienta de apoyo para planificar vuelos VFR en Chile.</p>
     <div class="kv"><span>Aeródromos</span><b>${AD.length} registros del IFIS / AIP Chile (DGAC), extraídos el ${esc(window.AD_FECHA || '')}</b>
-    <span>METAR / TAF</span><b>aviationweather.gov (NOAA)</b><span>Pronóstico</span><b>Open-Meteo</b><span>Mapas</span><b>OpenStreetMap, OpenTopoMap, Esri</b></div>
+    <span>METAR / TAF</span><b>aviationweather.gov (NOAA)</b><span>Pronóstico</span><b>Open-Meteo</b><span>Mapas</span><b>OpenStreetMap, OpenTopoMap</b></div>
     <div class="alert warn">No es una fuente oficial ni reemplaza el AIP vigente, los NOTAM, el briefing meteorológico de la DGAC, las cartas aeronáuticas ni los instrumentos de la aeronave. El piloto al mando es responsable de verificar toda la información antes y durante el vuelo.</div>
     <h3>Consejos</h3><ul class="muted"><li>Abre el mapa de tu zona con conexión antes de volar para que quede disponible sin internet.</li><li>Mantén presionado el mapa para crear puntos de ruta propios.</li><li>"Simular" recorre tu ruta a 10× para practicar sin moverte.</li></ul>
     <button id="reset-all" class="btn danger small" type="button">Borrar todos los datos guardados</button>`);
@@ -1255,162 +1252,6 @@ function firstRun() {
     <button id="ok-go" class="btn primary" type="button" style="width:100%;margin-top:14px">Entiendo</button>`);
   $('#ok-go', body).onclick = () => { S.ok = true; save(); closeModal(); };
 }
-
-/* ------------------------------------------------------------------ VISTA 3D (botón 2D/3D del mapa) */
-/* MapLibre GL se carga solo al activar el 3D. Relieve: AWS Terrain Tiles (formato terrarium, sin clave).
-   Con posición (GPS o simulación) la cámara va en la cabina: a la altitud del avión, mirando hacia su rumbo. */
-const V3D = {
-  map: null, loading: null, ready: false, on: false, follow: true, base: 'sat', exag: 1, own: null, marks: [],
-  lib() {
-    if (window.maplibregl) return Promise.resolve();
-    if (this.loading) return this.loading;
-    const v = '4.7.1';
-    return this.loading = new Promise((res, rej) => {
-      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = `https://unpkg.com/maplibre-gl@${v}/dist/maplibre-gl.css`; document.head.appendChild(css);
-      const s = document.createElement('script'); s.src = `https://unpkg.com/maplibre-gl@${v}/dist/maplibre-gl.js`;
-      s.onload = res; s.onerror = () => { this.loading = null; rej(new Error('sin conexión')); }; document.head.appendChild(s);
-    });
-  },
-  baseSource() {
-    return this.base === 'sat'
-      ? { type: 'raster', tileSize: 256, maxzoom: 18, tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], attribution: 'Imágenes © Esri' }
-      : { type: 'raster', tileSize: 256, maxzoom: 17, tiles: ['a', 'b', 'c'].map(s => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`), attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' };
-  },
-  async toggle() {
-    if (this.on) return this.exit();
-    try { await this.lib(); }
-    catch (e) { return toast('La vista 3D necesita conexión a internet para cargarse'); }
-    this.on = true;
-    document.body.classList.add('mode3d');
-    $('#map3d').classList.remove('hidden');
-    $('#map-3d').textContent = '2D'; $('#map-3d').classList.add('on');
-    if (!this.map) this.init(); else { this.map.resize(); this.drawRoute(); this.view(true); }
-  },
-  exit() {
-    this.on = false;
-    document.body.classList.remove('mode3d');
-    ['#map3d', '#hud3d', '#msg3d'].forEach(s => $(s).classList.add('hidden'));
-    $('#map-3d').textContent = '3D'; $('#map-3d').classList.remove('on');
-    if (MAP.map) setTimeout(() => MAP.map.invalidateSize(), 50);
-  },
-  init() {
-    const c = NAV.pos || (MAP.map ? { la: MAP.map.getCenter().lat, lo: MAP.map.getCenter().lng } : { la: -33.45, lo: -70.66 });
-    const m = this.map = new maplibregl.Map({
-      container: 'map3d', center: [c.lo, c.la], zoom: 10, pitch: 60, bearing: 0, maxPitch: 85, attributionControl: { compact: true },
-      style: {
-        version: 8,
-        sources: {
-          base: this.baseSource(),
-          dem: { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'Relieve: Terrain Tiles (AWS)' }
-        },
-        layers: [{ id: 'base', type: 'raster', source: 'base' }]
-      }
-    });
-    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
-    m.on('load', () => {
-      try { m.setTerrain({ source: 'dem', exaggeration: this.exag }); } catch (e) { }
-      try { m.setSky({ 'sky-color': '#6fa8e0', 'horizon-color': '#dbe8f5', 'fog-color': '#dbe8f5', 'sky-horizon-blend': .5, 'horizon-fog-blend': .6, 'fog-ground-blend': .5 }); } catch (e) { }
-      this.addOverlays(); this.ready = true; this.drawRoute(); this.view(true);
-    });
-    m.on('dragstart', e => { if (e.originalEvent && this.follow && NAV.pos) { this.follow = false; this.view(); toast('Vista libre · toca el botón de posición para volver a la cabina'); } });
-  },
-  addOverlays() {
-    const m = this.map, fc = f => ({ type: 'FeatureCollection', features: f });
-    const zonas = ZN.filter(z => z.g).map(z => ({ type: 'Feature', properties: { k: z.k }, geometry: { type: 'Polygon', coordinates: [z.g[0].map(p => [p[1], p[0]])] } }));
-    const tma = TM.map(z => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: z.g.map(r => [r.map(p => [p[1], p[0]])]) } }));
-    m.addSource('zonas', { type: 'geojson', data: fc(zonas) });
-    m.addSource('tma', { type: 'geojson', data: fc(tma) });
-    m.addSource('ruta', { type: 'geojson', data: fc([]) });
-    m.addSource('traza', { type: 'geojson', data: fc([]) });
-    const col = ['match', ['get', 'k'], 'P', '#ef4444', 'R', '#f97316', '#eab308'];
-    m.addLayer({ id: 'tma-l', type: 'line', source: 'tma', paint: { 'line-color': '#60a5fa', 'line-width': 2, 'line-opacity': .8 } });
-    m.addLayer({ id: 'zonas-f', type: 'fill', source: 'zonas', paint: { 'fill-color': col, 'fill-opacity': .22 } });
-    m.addLayer({ id: 'zonas-l', type: 'line', source: 'zonas', paint: { 'line-color': col, 'line-width': 2 } });
-    m.addLayer({ id: 'traza-l', type: 'line', source: 'traza', paint: { 'line-color': '#5fd3ff', 'line-width': 3 } });
-    m.addLayer({ id: 'ruta-c', type: 'line', source: 'ruta', paint: { 'line-color': '#000', 'line-width': 8, 'line-opacity': .4 } });
-    m.addLayer({ id: 'ruta-l', type: 'line', source: 'ruta', paint: { 'line-color': '#f5b301', 'line-width': 4 } });
-  },
-  drawRoute() {
-    if (!this.ready) return;
-    const pts = routePts().filter(Boolean), alt = resolve(S.plan.alt);
-    const feats = pts.length > 1 ? [{ type: 'Feature', geometry: { type: 'LineString', coordinates: pts.map(p => [p.lo, p.la]) } }] : [];
-    if (alt && pts.length) feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[pts[pts.length - 1].lo, pts[pts.length - 1].la], [alt.lo, alt.la]] } });
-    this.map.getSource('ruta').setData({ type: 'FeatureCollection', features: feats });
-    this.marks.forEach(mk => mk.remove());
-    this.marks = pts.map((p, i) => {
-      const el = document.createElement('span'); el.className = 'wp-label'; el.textContent = `${i + 1} ${p.id}`;
-      return new maplibregl.Marker({ element: el, anchor: 'bottom-left', offset: [6, -4] }).setLngLat([p.lo, p.la]).addTo(this.map);
-    });
-  },
-  fitRoute() {
-    if (!this.ready) return;
-    const pts = routePts().filter(Boolean); if (!pts.length) return toast('Aún no hay ruta');
-    const b = new maplibregl.LngLatBounds(); pts.forEach(p => b.extend([p.lo, p.la]));
-    this.follow = false; this.view();
-    this.map.fitBounds(b, { padding: 70, maxZoom: 12, duration: 900 });
-    this.map.once('moveend', () => this.map.easeTo({ pitch: 55, duration: 700 }));
-  },
-  /* actualiza tablero, marcador y cámara. force = mover la cámara de inmediato */
-  view(force) {
-    if (!this.ready || !this.on) return;
-    const pos = NAV.pos, cockpit = !!(pos && this.follow);
-    $('#hud3d').classList.toggle('hidden', !pos);
-    $('#msg3d').classList.toggle('hidden', !!pos);
-    if (!pos) { if (force) this.fitRoute(); return; }
-    // marcador del avión: solo en vista libre (en la cabina estás dentro de él)
-    if (!this.own) {
-      const el = document.createElement('div'); el.className = 'own3d';
-      el.innerHTML = '<svg viewBox="0 0 48 48"><path d="M3.5 21.5 24 18.5 44.5 21.5V26L24 24.6 3.5 26Z" fill="#f5b301" stroke="#1a1a1a"/><path d="M15 40.5 24 39l9 1.5V44l-9-.9-9 .9Z" fill="#f5b301" stroke="#1a1a1a"/><path d="M24 4.5c2.6 0 3.4 3.4 3.4 7.5l-.9 24.5-1.3 8h-2.4l-1.3-8L20.6 12c0-4.1.8-7.5 3.4-7.5Z" fill="#fff" stroke="#1a1a1a"/><path d="M22 14.2c.5-1.6 1.2-2.2 2-2.2s1.5.6 2 2.2l-.5 5.3h-3Z" fill="#3b82c4"/></svg>';
-      this.own = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([pos.lo, pos.la]).addTo(this.map);
-    }
-    const trk = NAV.trk || 0;
-    this.own.setLngLat([pos.lo, pos.la]).setRotation(trk);
-    this.own.getElement().style.display = cockpit ? 'none' : '';
-    this.map.getSource('traza').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: NAV.track.map(t => [t[1], t[0]]).concat([[pos.lo, pos.la]]) } });
-    const mv = +S.ac.mvar || 0, tt = TERR.get(NAV.route), lm = tt && !NAV.direct ? tt.legs[NAV.idx - 1] : null;
-    $('#h3-alt').textContent = NAV.alt != null ? num(Math.round(NAV.alt / 10) * 10) : '—';
-    $('#h3-gs').textContent = NAV.gs != null ? num(NAV.gs) : '—';
-    $('#h3-trk').textContent = NAV.trk != null ? hdg(NAV.trk - mv) : '—';
-    $('#h3-msa').textContent = lm ? num(lm.msa) : '—';
-    $('#h3-msa').parentElement.classList.toggle('low', !!(lm && NAV.alt != null && NAV.alt < lm.msa));
-    if (!cockpit) return;
-    this.map.easeTo({ ...this.cockpitCam(pos, trk), duration: force ? 0 : 900, easing: t => t });
-  },
-  /* Cámara de cabina. MapLibre ubica la cámara a una distancia d del "centro" (punto del terreno que se mira)
-     con la inclinación dada. Se busca el punto del terreno adelante del avión tal que la cámara quede justo
-     en la posición y altitud del avión: d = altura sobre ese punto / cos(inclinación). */
-  cockpitCam(pos, trk) {
-    const m = this.map, P = 80 * D2R, altM = (NAV.alt != null ? NAV.alt : (+S.plan.cruise || 4500)) / 3.28084;
-    const ground = (la, lo) => { try { const q = m.queryTerrainElevation([lo, la]); return q == null ? 0 : q + (m.transform.elevation || 0); } catch (e) { return 0; } };
-    const move = (p, nm) => ({ la: p.la + nm / 60 * Math.cos(trk * D2R), lo: p.lo + nm / 60 * Math.sin(trk * D2R) / Math.cos(p.la * D2R) });
-    let ex = ground(pos.la, pos.lo), x = pos, h = 30;
-    for (let i = 0; i < 3; i++) {   // el terreno adelante cambia la distancia: se ajusta en 3 pasos
-      h = Math.max(30, altM - ex);
-      x = move(pos, h * Math.tan(P) / 1852);
-      ex = ground(x.la, x.lo);
-    }
-    h = Math.max(30, altM - ex);
-    const d = h / Math.cos(P), ctcd = m.transform.cameraToCenterDistance || 1.5 * m.getContainer().clientHeight;
-    const zoom = Math.log2(ctcd * 40075016.686 * Math.cos(x.la * D2R) / (512 * d));
-    return { center: [x.lo, x.la], bearing: trk, pitch: 80, zoom: Math.max(4, Math.min(19, zoom)) };
-  },
-  toggleBase() {
-    if (!this.ready) return;
-    this.base = this.base === 'sat' ? 'topo' : 'sat';
-    const m = this.map, before = m.getStyle().layers[1] && m.getStyle().layers[1].id;
-    m.removeLayer('base'); m.removeSource('base'); m.addSource('base', this.baseSource()); m.addLayer({ id: 'base', type: 'raster', source: 'base' }, before);
-    toast(this.base === 'sat' ? 'Imagen satelital' : 'Mapa topográfico');
-  },
-  toggleExag() {
-    if (!this.ready) return;
-    this.exag = this.exag >= 2 ? 1 : this.exag + .5;
-    try { this.map.setTerrain({ source: 'dem', exaggeration: this.exag }); } catch (e) { }
-    toast(`Relieve ×${this.exag}${this.exag > 1 ? ' (exagerado: la vista de cabina ya no coincide con la altitud real)' : ''}`);
-  }
-};
-$('#map-3d').onclick = () => V3D.toggle();
-$('#v3-base').onclick = () => V3D.toggleBase();
-$('#v3-exag').onclick = () => V3D.toggleExag();
 
 /* ------------------------------------------------------------------ inicio */
 fillForm(); renderPickers(); renderWps(); renderNavlog(); renderSaved(); renderExamples(); renderWxChips(); renderAdList();

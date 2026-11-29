@@ -41,16 +41,7 @@
     <!-- MAPA -->
     <section id="v-mapa" class="view active">
       <div id="map"></div>
-      <div id="map3d" class="hidden"></div>
-      <div id="hud3d" class="hud3d hidden">
-        <div><span>ALT</span><b id="h3-alt">—</b><i>ft</i></div>
-        <div><span>GS</span><b id="h3-gs">—</b><i>kt</i></div>
-        <div><span>TRK</span><b id="h3-trk">—</b><i>°M</i></div>
-        <div><span>ALT MÍN</span><b id="h3-msa">—</b><i>ft</i></div>
-      </div>
-      <div id="msg3d" class="map-hint hidden">Inicia el GPS o "Simular" para ver desde la cabina</div>
       <div class="map-tools">
-        <button id="map-3d" class="fab txt" type="button" title="Cambiar vista 2D / 3D" aria-label="Vista 3D">3D</button>
         <button id="map-gps" class="fab" type="button" title="Centrar en mi posición">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         </button>
@@ -60,17 +51,11 @@
         <button id="map-clear" class="fab" type="button" title="Borrar ruta">
           <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button id="map-metar" class="fab only2d" type="button" title="METAR en el área visible">
+        <button id="map-metar" class="fab" type="button" title="METAR en el área visible">
           <svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.3 3.3 0 0 0 7 18z" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         </button>
-        <button id="map-layers" class="fab only2d" type="button" title="Capas y filtros">
+        <button id="map-layers" class="fab" type="button" title="Capas y filtros">
           <svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-        </button>
-        <button id="v3-base" class="fab only3d" type="button" title="Imagen base: satélite / topográfico">
-          <svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-        </button>
-        <button id="v3-exag" class="fab only3d" type="button" title="Exageración del relieve">
-          <svg viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
         </button>
         <button id="map-sos" class="fab sos" type="button" title="SOS: aeródromo más cercano" aria-label="SOS">SOS</button>
       </div>
