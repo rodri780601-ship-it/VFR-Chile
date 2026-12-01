@@ -168,6 +168,8 @@ function searchAd(q, o = {}) {
 }
 
 /* Ficha de aeródromo */
+/* Consulta de NOTAM vigentes del aeródromo en IFIS (DGAC) */
+const notamUrl = icao => `https://aipchile.dgac.gob.cl/notam?aerodromo_sel=aerodromo&amp;designador=${encodeURIComponent(icao)}&amp;metodo=aerodromo&amp;boton=Consultar`;
 function showAd(icao) {
   const a = ADX[icao]; if (!a) return;
   const sun = a.la != null ? SUN(localNoon(new Date()), a.la, a.lo) : null;
@@ -198,6 +200,7 @@ function showAd(icao) {
       <button class="btn" data-a="map" type="button">Ver en mapa</button>
       ${a.m ? '<button class="btn" data-a="wx" type="button">METAR / TAF</button>' : '<button class="btn" data-a="fc" type="button">Pronóstico</button>'}
       <button class="btn warn" data-a="direct" type="button">Directo a</button>
+      <a class="btn" href="${notamUrl(a.i)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">NOTAM</a>
       ${a.u ? `<a class="btn" href="${esc(a.u)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Ficha AIP (PDF)</a>` : ''}
       ${EA && EA.cartas && EA.cartas.vac[a.i] ? `<a class="btn" href="${esc(EA.cartas.vac[a.i])}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Carta visual VAC (PDF)</a>` : ''}
     </div>
@@ -958,7 +961,8 @@ const MAP = {
     return `<div class="pop"><h4>${a.i} · ${esc(a.n)}</h4><div class="muted">${TIPO[a.t]}${a.e != null ? ' · ' + num(a.e) + ' ft' : ''}${a.q ? ' · ' + esc(a.q) : ''}<br>${adTags(a)}</div>
       <div class="pbtns"><button data-pa="dep" data-p="${p}">Origen</button><button class="primary" data-pa="dest" data-p="${p}">Destino</button>
       <button data-pa="wp" data-p="${p}">+ Punto</button><button data-pa="info" data-p="${p}">Ficha</button>
-      <button data-pa="alt" data-p="${p}">Alternativa</button><button data-pa="direct" data-p="${p}">Directo a</button></div></div>`;
+      <button data-pa="alt" data-p="${p}">Alternativa</button><button data-pa="direct" data-p="${p}">Directo a</button>
+      <a href="${notamUrl(a.i)}" target="_blank" rel="noopener">NOTAM</a></div></div>`;
   },
   customPoint(ll) {
     const p = esc(JSON.stringify({ n: 'WP' + (S.plan.wps.filter(w => !w.i).length + 1), la: +ll.lat.toFixed(5), lo: +ll.lng.toFixed(5) }));
