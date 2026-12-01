@@ -1,5 +1,5 @@
 /* VFR Chile — planificador de vuelo VFR para pilotos civiles.
-   Datos de aeródromos: IFIS / AIP Chile (DGAC). Meteorología: aviationweather.gov y Open-Meteo.
+   Datos de aeródromos: IFIS / AIP Chile (DGAC). Meteorología: Dirección Meteorológica de Chile (METAR/TAF) y Open-Meteo.
    Herramienta de apoyo: no reemplaza el AIP vigente, los NOTAM, el briefing oficial ni los instrumentos de la aeronave. */
 'use strict';
 
@@ -618,7 +618,6 @@ function gpxRoute() {
 $('#act-gpx').onclick = () => { if (!routeValid()) return toast('Define origen y destino'); download(routePts().map(p => p.id).join('-') + '.gpx', gpxRoute(), 'application/gpx+xml'); };
 
 /* ------------------------------------------------------------------ METEOROLOGÍA */
-const AWC = 'https://aviationweather.gov/api/data';
 function visKm(v) {
   if (v == null || v === '') return null;
   const s = String(v); const plus = s.includes('+'); const n = parseFloat(s);
@@ -632,9 +631,71 @@ function flightCat(m) {
   if (ce < 500 || sm < 1) return 'LIFR'; if (ce < 1000 || sm < 3) return 'IFR'; if (ce <= 3000 || sm <= 5) return 'MVFR'; return 'VFR';
 }
 async function fetchJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); const t = await r.text(); return t ? JSON.parse(t) : []; }
+/* METAR / TAF: Dirección Meteorológica de Chile (meteochile.gob.cl/PortalDMC-web/metaer).
+   El portal publica todos los mensajes en un .js con `var metar = []; var taf = [];` y sin CORS,
+   así que se carga como <script> (no requiere CORS) y se decodifica aquí con los mismos campos que usa la app. */
+const DMC_WX = 'https://archivos.meteochile.gob.cl/portaldmc/metaer/js/AftndataMetaerTodo.js';
+let dmcWx = null;
+function loadDmcWx() {
+  if (dmcWx && Date.now() - dmcWx.at < 60000) return dmcWx.p;
+  const p = new Promise((res, rej) => {
+    const s = document.createElement('script'), done = ok => { clearTimeout(to); s.remove(); ok(); };
+    const to = setTimeout(() => done(() => rej(new Error('Tiempo de espera agotado'))), 15000);
+    s.src = `${DMC_WX}?t=${Date.now()}`;
+    s.onload = () => done(() => {
+      const M = window.metar, T = window.taf; try { delete window.metar; delete window.taf; } catch (e) { }
+      if (!M) return rej(new Error('Formato inesperado'));
+      const metars = {}, tafs = {};
+      Object.keys(M).forEach(k => { const m = parseMetar(M[k]); if (m) metars[m.icaoId] = m; });
+      Object.keys(T || {}).forEach(k => { const r = String(T[k]).trim(); if (!/\bNIL=?$/.test(r)) tafs[k] = { icaoId: k, rawTAF: r }; });
+      res({ metars, tafs });
+    });
+    s.onerror = () => done(() => rej(new Error('Sin conexión con meteochile.gob.cl')));
+    document.head.appendChild(s);
+  });
+  dmcWx = { at: Date.now(), p }; p.catch(() => { dmcWx = null; });
+  return p;
+}
+/* Decodifica un METAR/SPECI en el formato que usa la app (viento kt, visibilidad en SM, nubes en ft, QNH hPa) */
+function parseMetar(raw) {
+  const r = String(raw || '').replace(/=\s*$/, '').trim();
+  if (!r || /\bNIL$/.test(r)) return null;
+  const tk = r.split(/\s+/); let i = 0;
+  if (/^(METAR|SPECI)$/.test(tk[i])) i++;
+  if (tk[i] === 'COR') i++;
+  const m = { icaoId: tk[i++], rawOb: r, clouds: [] }, wx = [];
+  if (!/^[A-Z0-9]{4}$/.test(m.icaoId || '')) return null;
+  const t = /^(\d{2})(\d{2})(\d{2})Z$/.exec(tk[i]);
+  if (t) {
+    i++; const n = new Date(); let d = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), +t[1], +t[2], +t[3]);
+    if (d > Date.now() + 864e5) d = Date.UTC(n.getUTCFullYear(), n.getUTCMonth() - 1, +t[1], +t[2], +t[3]);
+    m.obsTime = d / 1000;
+  }
+  for (; i < tk.length; i++) {
+    const s = tk[i]; let x;
+    if (/^(RMK|NOSIG|TEMPO|BECMG)$/.test(s)) break;
+    if (s === 'AUTO' || s === 'COR') continue;
+    if ((x = /^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/.exec(s))) {
+      const f = x[4] === 'MPS' ? 1.944 : 1;
+      m.wdir = x[1] === 'VRB' ? 'VRB' : +x[1]; m.wspd = Math.round(+x[2] * f); if (x[3]) m.wgst = Math.round(+x[3] * f);
+    } else if (/^\d{3}V\d{3}$/.test(s)) continue;
+    else if (s === 'CAVOK') { m.visib = '6+'; }
+    else if (m.visib == null && (x = /^(\d{4})(NDV)?$/.exec(s))) { m.visib = +x[1] >= 9999 ? '6+' : +x[1] / 1609; }
+    else if (m.visib == null && (x = /^(P)?(\d+)(?:\/(\d+))?SM$/.exec(s))) { m.visib = x[1] ? '6+' : (x[3] ? +x[2] / +x[3] : +x[2]); }
+    else if ((x = /^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/.exec(s))) m.clouds.push({ cover: x[1], base: +x[2] * 100 });
+    else if ((x = /^VV(\d{3})$/.exec(s))) m.clouds.push({ cover: 'VV', base: +x[1] * 100 });
+    else if ((x = /^(M?\d{2})\/(M?\d{2})?$/.exec(s))) { const c = v => v == null ? null : (v[0] === 'M' ? -v.slice(1) : +v); m.temp = c(x[1]); m.dewp = c(x[2]); }
+    else if ((x = /^Q(\d{4})$/.exec(s))) m.altim = +x[1];
+    else if ((x = /^A(\d{4})$/.exec(s))) m.altim = +x[1] / 100 * 33.8639;
+    else if (/^(\+|-|VC|RE)?(MI|PR|BC|DR|BL|SH|TS|FZ)?(DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)*$/.test(s) && /[A-Z]{2}/.test(s) && !/^RE/.test(s)) wx.push(s);
+  }
+  if (wx.length) m.wxString = wx.join(' ');
+  const a = ADX[m.icaoId]; if (a && a.la != null) { m.lat = a.la; m.lon = a.lo; m.name = a.n; }
+  return m;
+}
 async function getMetars(ids) {
-  const j = await fetchJSON(`${AWC}/metar?ids=${ids.join(',')}&format=json&hours=3`);
-  const by = {}; (j || []).forEach(m => { const t = m.obsTime || 0; if (!by[m.icaoId] || (by[m.icaoId].obsTime || 0) < t) by[m.icaoId] = m; }); return by;
+  const { metars } = await loadDmcWx(), by = {};
+  ids.forEach(id => { if (metars[id]) by[id] = metars[id]; }); return by;
 }
 async function loadMetar(ids) {
   ids = [...new Set(ids.map(s => s.toUpperCase()).filter(s => /^[A-Z0-9]{4}$/.test(s)))];
@@ -642,8 +703,8 @@ async function loadMetar(ids) {
   out.innerHTML = '<p class="muted">Consultando…</p>';
   let metars = {}, tafs = {}, err = null;
   try {
-    const [m, t] = await Promise.all([getMetars(ids), fetchJSON(`${AWC}/taf?ids=${ids.join(',')}&format=json`).catch(() => [])]);
-    metars = m; (t || []).forEach(x => { if (!tafs[x.icaoId]) tafs[x.icaoId] = x; });
+    const d = await loadDmcWx();
+    ids.forEach(id => { if (d.metars[id]) metars[id] = d.metars[id]; if (d.tafs[id]) tafs[id] = d.tafs[id]; });
     try { localStorage.setItem('vfrchile.wx', JSON.stringify({ at: Date.now(), metars, tafs })); } catch (e) { }
   } catch (e) {
     err = e; try { const c = JSON.parse(localStorage.getItem('vfrchile.wx')); if (c) { metars = c.metars; tafs = c.tafs; } } catch (e2) { }
@@ -1018,8 +1079,8 @@ const MAP = {
     if (this.metarLayer.getLayers().length) { this.metarLayer.clearLayers(); btn.classList.remove('on'); return; }
     btn.classList.add('on'); toast('Consultando METAR del área…');
     try {
-      const j = await fetchJSON(`${AWC}/metar?bbox=${b.getSouth().toFixed(2)},${b.getWest().toFixed(2)},${b.getNorth().toFixed(2)},${b.getEast().toFixed(2)}&format=json`);
-      const by = {}; (j || []).forEach(m => { if (!by[m.icaoId] || (by[m.icaoId].obsTime || 0) < (m.obsTime || 0)) by[m.icaoId] = m; });
+      const { metars } = await loadDmcWx(), by = {};
+      Object.values(metars).forEach(m => { if (m.lat != null && b.contains([m.lat, m.lon])) by[m.icaoId] = m; });
       const col = { VFR: '#16a34a', MVFR: '#2563eb', IFR: '#dc2626', LIFR: '#c026d3' };
       Object.values(by).forEach(m => {
         if (m.lat == null) return; const cat = flightCat(m);
@@ -1400,7 +1461,7 @@ $('#btn-theme').onclick = () => {
 $('#btn-info').onclick = () => {
   openModal('Acerca de VFR Chile', `<p>Herramienta de apoyo para planificar vuelos VFR en Chile.</p>
     <div class="kv"><span>Aeródromos</span><b>${AD.length} registros del IFIS / AIP Chile (DGAC), extraídos el ${esc(window.AD_FECHA || '')}</b>
-    <span>METAR / TAF</span><b>aviationweather.gov (NOAA)</b><span>Pronóstico</span><b>Open-Meteo</b><span>Mapas</span><b>OpenStreetMap, OpenTopoMap</b></div>
+    <span>METAR / TAF</span><b>Dirección Meteorológica de Chile (meteochile.gob.cl)</b><span>Pronóstico</span><b>Open-Meteo</b><span>Mapas</span><b>OpenStreetMap, OpenTopoMap</b></div>
     <div class="alert warn">No es una fuente oficial ni reemplaza el AIP vigente, los NOTAM, el briefing meteorológico de la DGAC, las cartas aeronáuticas ni los instrumentos de la aeronave. El piloto al mando es responsable de verificar toda la información antes y durante el vuelo.</div>
     <h3>Consejos</h3><ul class="muted"><li>Abre el mapa de tu zona con conexión antes de volar para que quede disponible sin internet.</li><li>Mantén presionado el mapa para crear puntos de ruta propios.</li><li>"Simular" recorre tu ruta a 10× para practicar sin moverte.</li></ul>
     <button id="reset-all" class="btn danger small" type="button">Borrar todos los datos guardados</button>`);

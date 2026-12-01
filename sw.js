@@ -1,5 +1,5 @@
 /* Service worker de VFR Chile: app disponible sin conexión + caché de teselas de mapa vistas. */
-const VERSION = 'vfrchile-v1.7.2';
+const VERSION = 'vfrchile-v1.8.0';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'data/aerodromos.js', 'data/espacio-aereo.js', 'data/pistas.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const CDN = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
@@ -53,7 +53,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // Meteorología: siempre red (la app guarda la última consulta por su cuenta)
-  if (/aviationweather\.gov|open-meteo\.com/.test(url.hostname)) return;
+  if (/meteochile\.gob\.cl|open-meteo\.com/.test(url.hostname)) return;
 
   // App y librerías: caché con actualización en segundo plano
   if (url.origin === location.origin || CDN.includes(req.url)) {
