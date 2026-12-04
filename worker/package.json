@@ -1,0 +1,13 @@
+{
+  "name": "vfr-chile-track",
+  "private": true,
+  "description": "Worker de Cloudflare para el seguimiento en vivo de VFR Chile",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

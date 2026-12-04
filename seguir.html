@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Seguimiento de vuelo · VFR Chile</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Posición en vivo de un vuelo compartido por su piloto con VFR Chile.">
+  <meta name="theme-color" content="#0b1320">
+  <!-- Vista previa al compartir el enlace (WhatsApp, etc.) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VFR Chile">
+  <meta property="og:title" content="Sigue este vuelo en vivo · VFR Chile">
+  <meta property="og:description" content="Posición, altitud y velocidad del avión, compartidas por el piloto durante el vuelo.">
+  <meta property="og:image" content="https://rodri780601-ship-it.github.io/VFR-Chile/icons/icon-512.png">
+  <meta property="og:url" content="https://rodri780601-ship-it.github.io/VFR-Chile/seguir.html">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+  <style>
+    :root{--bg:#0b1320;--panel:#121c2c;--panel2:#18253a;--line:#24344d;--text:#e8eef7;--muted:#8a9bb4;--accent:#f5b301;--data:#5fd3ff;--ok:#2ecc71;--warn:#f5d36b;--bad:#f2a5a5;
+      --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);color-scheme:dark}
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+    body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+    header{display:flex;align-items:center;gap:8px;padding:calc(8px + var(--safe-t)) 12px 8px;background:#08101b;border-bottom:1px solid var(--line);flex:none}
+    header svg{width:22px;height:22px;fill:var(--accent);transform:rotate(45deg);flex:none}
+    header b{font-size:15px;letter-spacing:.3px}
+    header span{color:var(--muted);font-size:13px;margin-left:auto;white-space:nowrap}
+    main{flex:1;display:flex;min-height:0}
+    #map{flex:1;min-height:0;background:#0e1828}
+    #panel{width:340px;flex:none;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:12px 14px calc(12px + var(--safe-b))}
+    @media (max-width:760px){main{flex-direction:column}#panel{width:auto;max-height:48%;border-left:0;border-top:1px solid var(--line)}}
+    .estado{border-radius:12px;padding:10px 12px;border:1px solid;font-size:14px}
+    .estado b{display:block;font-size:16px;margin-bottom:2px}
+    .estado.ok{background:#12291d;border-color:#1f5a3e;color:#b5f5cf}
+    .estado.warn{background:#2a2412;border-color:#6b5420;color:#ffe2a0}
+    .estado.bad{background:#2a1515;border-color:#6b2a2a;color:#ffc2c2}
+    .estado.neutral{background:var(--panel2);border-color:var(--line);color:var(--text)}
+    .estado.fin{background:var(--panel2);border-color:var(--line);color:var(--muted)}
+    h1{font-size:20px;margin:12px 0 0;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:13.5px;margin-top:2px}
+    .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+    .tile{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 8px;min-width:0}
+    .tile span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+    .tile b{display:block;font-size:20px;color:var(--data);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .tile i{font-style:normal;font-size:11px;color:var(--muted)}
+    .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px;margin:12px 0 0}
+    .kv span{color:var(--muted)}
+    .kv b{font-weight:600;font-variant-numeric:tabular-nums}
+    .ctl{display:flex;gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap}
+    .btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:40px;cursor:pointer;font:inherit;font-weight:600;color:var(--text)}
+    .btn.on{background:#173b2a;border-color:var(--ok);color:#9ff5c4}
+    .chk{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
+    .chk input{width:18px;height:18px}
+    .note{color:var(--muted);font-size:12.5px;margin:12px 0 0}
+    .plane{width:34px;height:34px;filter:drop-shadow(0 0 2px #000) drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+    .plane svg{width:100%;height:100%;fill:var(--accent);stroke:#1a1300;stroke-width:.6;transition:transform .6s}
+    .pin{background:var(--panel);color:var(--text);border:2px solid var(--accent);border-radius:6px;padding:1px 5px;font:700 11px/1.3 system-ui,sans-serif;white-space:nowrap;transform:translate(-50%,-50%);display:inline-block}
+    .leaflet-container{font:inherit}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+  <header>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>
+    <b>VFR Chile · seguimiento</b>
+    <span id="act"></span>
+  </header>
+  <main>
+    <div id="map" role="region" aria-label="Mapa del vuelo"></div>
+    <aside id="panel">
+      <div id="estado" class="estado neutral"><b>Cargando…</b></div>
+      <div id="datos" class="hidden">
+        <h1 id="avion"></h1>
+        <div id="ruta" class="sub"></div>
+        <div class="tiles">
+          <div class="tile"><span>Altitud</span><b id="t-alt">—</b><i>ft (GPS)</i></div>
+          <div class="tile"><span>Velocidad</span><b id="t-gs">—</b><i>kt sobre tierra</i></div>
+          <div class="tile"><span>Rumbo</span><b id="t-trk">—</b><i>° verdadero</i></div>
+        </div>
+        <div class="kv">
+          <span>Al destino</span><b id="k-dist">—</b>
+          <span>ETA</span><b id="k-eta">—</b>
+          <span>Última posición</span><b id="k-ult">—</b>
+          <span>Puntos recibidos</span><b id="k-n">—</b>
+        </div>
+        <div class="ctl">
+          <button id="b-centrar" class="btn" type="button">Centrar en el avión</button>
+          <label class="chk"><input id="c-seguir" type="checkbox" checked> Seguir automáticamente</label>
+        </div>
+      </div>
+      <p class="note">Horas en hora de Chile (America/Santiago) y UTC. Altitud y velocidad provienen del GPS del teléfono del piloto: son referenciales.</p>
+      <p class="note"><b>Seguimiento informativo compartido por el piloto. No es un servicio oficial de seguimiento ni de búsqueda y salvamento.</b></p>
+    </aside>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script>
+  'use strict';
+  /* Visor público del seguimiento en vivo de VFR Chile. Sin analítica ni cookies.
+     TRACK_API debe ser la misma URL del Worker que en js/app.js (sin "/" final). */
+  const TRACK_API = '';
+  const CADA = 10e3, CADA_OCULTO = 60e3, SIN_SENAL = 120e3;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (x, d = 0) => x == null || !isFinite(x) ? '—' : Number(x).toLocaleString('es-CL', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const D2R = Math.PI / 180;
+  function distNM(a, b) {
+    const p1 = a.lat * D2R, p2 = b.lat * D2R, dp = p2 - p1, dl = (b.lon - a.lon) * D2R;
+    const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  const fmtCL = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const fmtZ = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hora = t => `${fmtCL.format(t)} (${fmtZ.format(t)} UTC)`;
+  const hace = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'hace menos de 1 min' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+
+  const id = (location.hash || '').replace(/^#\/?/, '').trim().toLowerCase();
+  const st = { ses: null, pos: [], desde: -1, desfase: 0, seguir: true, primera: true, timer: null, fin: false, errores: 0, aeros: null };
+
+  // ---------- Mapa ----------
+  const map = L.map('map', { zoomControl: true, attributionControl: true }).setView([-33.45, -70.67], 6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+  const capaRuta = L.layerGroup().addTo(map);
+  const traza = L.polyline([], { color: '#5fd3ff', weight: 3, opacity: .9 }).addTo(map);
+  const avion = L.marker([0, 0], {
+    icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
+      html: '<div class="plane"><svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></div>' }),
+    keyboard: false, interactive: false
+  });
+  map.on('dragstart', () => { if (st.seguir) { st.seguir = false; $('#c-seguir').checked = false; } });
+  $('#c-seguir').onchange = e => { st.seguir = e.target.checked; centrar(); };
+  $('#b-centrar').onclick = () => { st.seguir = true; $('#c-seguir').checked = true; centrar(true); };
+  function centrar(zoom) {
+    const u = st.pos[st.pos.length - 1]; if (!u) return;
+    if (zoom) map.setView([u.lat, u.lon], Math.max(map.getZoom(), 10)); else map.panTo([u.lat, u.lon]);
+  }
+
+  function dibujarRuta() {
+    capaRuta.clearLayers();
+    const r = (st.ses && st.ses.ruta) || []; if (!r.length) return;
+    const ll = r.map(p => [p.lat, p.lon]);
+    if (ll.length > 1) L.polyline(ll, { color: '#f5b301', weight: 2.5, opacity: .85, dashArray: '8 7' }).addTo(capaRuta);
+    r.forEach((p, i) => {
+      const extremo = i === 0 || i === r.length - 1;
+      if (extremo) L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<span class="pin">${esc(p.id || (i ? 'Destino' : 'Origen'))}</span>` }), interactive: false }).addTo(capaRuta);
+      else L.circleMarker([p.lat, p.lon], { radius: 4, color: '#f5b301', weight: 2, fillColor: '#121c2c', fillOpacity: 1 }).bindTooltip(esc(p.id || ''), { direction: 'top' }).addTo(capaRuta);
+    });
+  }
+
+  // ---------- Estado ----------
+  function estado(cls, titulo, texto) {
+    const e = $('#estado'); e.className = 'estado ' + cls;
+    e.innerHTML = `<b>${esc(titulo)}</b>${texto ? esc(texto) : ''}`;
+  }
+
+  /* Instante del aterrizaje: inicio de la última racha de puntos bajo 30 kt; si no hay, la hora del cierre */
+  function horaAterrizaje() {
+    const p = st.pos; let i = p.length - 1;
+    while (i > 0 && p[i].gs_kt != null && p[i].gs_kt < 30) i--;
+    return i < p.length - 1 ? p[i + 1].t : st.ses.cierre;
+  }
+  /* Nombre del lugar de aterrizaje: el punto de la ruta más cercano (≤ 3 NM) o el aeródromo más cercano del AIP (≤ 3 NM) */
+  function lugarAterrizaje(u) {
+    const r = (st.ses.ruta || []).map(p => ({ d: distNM(u, p), n: p.id })).filter(x => x.n).sort((a, b) => a.d - b.d)[0];
+    if (r && r.d <= 3) return r.n;
+    if (st.aeros) {
+      const a = st.aeros.map(x => ({ d: distNM(u, { lat: x.la, lon: x.lo }), n: `${x.i} (${x.n.replace(/\s*\((PUB|PVT|PRIV)\)\s*$/i, '')})` })).sort((a, b) => a.d - b.d)[0];
+      if (a && a.d <= 3) return a.n;
+    } else if (st.aeros === null) cargarAeros();
+    return null;
+  }
+  function cargarAeros() {
+    st.aeros = false; // cargando
+    const s = document.createElement('script'); s.src = 'data/aerodromos.js';
+    s.onload = () => { st.aeros = (window.AERODROMOS || []).filter(a => a.i && a.la != null); pintar(); };
+    s.onerror = () => { st.aeros = []; };
+    document.head.appendChild(s);
+  }
+
+  function pintar() {
+    const s = st.ses; if (!s) return;
+    const ahora = Date.now() + st.desfase, u = st.pos[st.pos.length - 1];
+    $('#datos').classList.remove('hidden');
+    $('#avion').textContent = [s.matricula, s.tipo].filter(Boolean).join(' · ') || 'Vuelo sin matrícula';
+    const r = s.ruta || [];
+    $('#ruta').textContent = r.length > 1 ? r.map(p => p.id).filter(Boolean).join(' → ') : 'Sin ruta compartida';
+    const dest = r.length > 1 ? r[r.length - 1] : null;
+
+    if (s.estado === 'finalizado') estado('fin', 'Seguimiento finalizado', `El piloto terminó el seguimiento${s.cierre ? ' a las ' + hora(s.cierre) : ''}.`);
+    else if (s.estado === 'aterrizado' && u) {
+      const lugar = lugarAterrizaje(u);
+      estado('ok', `Aterrizó${lugar ? ' en ' + lugar : ''} a las ${fmtCL.format(horaAterrizaje())}`, `${hora(horaAterrizaje())}. El enlace deja de estar disponible 2 horas después del aterrizaje.`);
+    }
+    else if (!u) estado('neutral', 'Esperando la primera posición', 'El piloto creó el enlace, pero aún no llegan posiciones. Esta página se actualiza sola cada 10 segundos.');
+    else if (ahora - u.t > SIN_SENAL) estado('warn', `Sin señal · última posición ${hace(ahora - u.t)}`, 'Es normal perder cobertura celular en vuelo, sobre todo en altura, sobre el mar o en zonas rurales. Las posiciones guardadas se enviarán cuando el teléfono del piloto recupere señal.');
+    else estado('ok', 'En vuelo', `Posición recibida ${hace(ahora - u.t)}.`);
+
+    $('#t-alt').textContent = u && u.alt_ft != null ? num(u.alt_ft) : '—';
+    $('#t-gs').textContent = u && u.gs_kt != null ? num(u.gs_kt) : '—';
+    $('#t-trk').textContent = u && u.trk != null ? String(Math.round(u.trk) % 360 || 360).padStart(3, '0') : '—';
+    const d = u && dest ? distNM(u, dest) : null;
+    $('#k-dist').textContent = d != null ? `${num(d, d < 10 ? 1 : 0)} NM a ${dest.id || 'destino'}` : '—';
+    let eta = '—';
+    if (s.estado === 'en_vuelo') {
+      if (s.eta) eta = hora(s.eta) + ' · del piloto';
+      else if (d != null && u.gs_kt > 30 && ahora - u.t <= SIN_SENAL) eta = hora(u.t + d / u.gs_kt * 3600e3) + ' · estimada';
+    }
+    $('#k-eta').textContent = eta;
+    $('#k-ult').textContent = u ? `${hora(u.t)} · ${hace(ahora - u.t)}` : '—';
+    $('#k-n').textContent = num(s.total);
+    $('#act').textContent = 'Actualizado ' + fmtCL.format(Date.now() + st.desfase);
+
+    if (u) {
+      if (!map.hasLayer(avion)) avion.addTo(map);
+      avion.setLatLng([u.lat, u.lon]);
+      const el = avion.getElement(); if (el) el.querySelector('svg').style.transform = `rotate(${u.trk != null ? u.trk : 0}deg)`;
+    }
+  }
+
+  // ---------- Consulta incremental ----------
+  async function consultar() {
+    clearTimeout(st.timer);
+    try {
+      let mas = true, vueltas = 0;
+      while (mas && vueltas++ < 15) {
+        const r = await fetch(`${TRACK_API}/track/${encodeURIComponent(id)}${st.desde >= 0 ? '?desde=' + st.desde : ''}`, { cache: 'no-store' });
+        if (r.status === 404) return terminar();
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        st.desfase = (j.ahora || Date.now()) - Date.now();
+        const rutaCambio = !st.ses || JSON.stringify(st.ses.ruta) !== JSON.stringify(j.ruta);
+        st.ses = j;
+        if (rutaCambio) dibujarRuta();
+        for (const p of j.pos) if (p.t > st.desde) { st.pos.push(p); traza.addLatLng([p.lat, p.lon]); st.desde = p.t; }
+        mas = !!j.mas;
+      }
+      st.errores = 0;
+      pintar();
+      if (st.primera) {
+        st.primera = false;
+        const b = L.latLngBounds([]);
+        (st.ses.ruta || []).forEach(p => b.extend([p.lat, p.lon])); st.pos.forEach(p => b.extend([p.lat, p.lon]));
+        if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 11 });
+      } else if (st.seguir) centrar();
+      if (st.ses.estado === 'finalizado') return; // no hay más que consultar
+    } catch (e) {
+      st.errores++;
+      if (!st.ses) estado('warn', 'No se pudo consultar el seguimiento', 'Revisa tu conexión. Se reintentará automáticamente.');
+      $('#act').textContent = 'Sin conexión con el servidor · reintentando';
+    }
+    programar();
+  }
+  function programar() {
+    clearTimeout(st.timer); if (st.fin) return;
+    const base = document.hidden ? CADA_OCULTO : CADA;
+    st.timer = setTimeout(consultar, st.errores ? Math.min(60e3, base * 2 ** Math.min(st.errores - 1, 3)) : base);
+  }
+  function terminar() {
+    st.fin = true; clearTimeout(st.timer);
+    estado('fin', 'Seguimiento finalizado o expirado', 'Este enlace ya no tiene datos: el piloto terminó el seguimiento o pasó el plazo de disponibilidad. Los datos se borran automáticamente.');
+    $('#act').textContent = '';
+    $('#datos').classList.add('hidden');
+    if (map.hasLayer(avion)) map.removeLayer(avion);
+    traza.setLatLngs([]); capaRuta.clearLayers();
+  }
+  addEventListener('hashchange', () => location.reload()); // otro enlace abierto en la misma pestaña
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !st.fin && st.ses && st.ses.estado !== 'finalizado') consultar(); });
+  // Refresca los textos «hace N min» y el paso a «Sin señal» entre consultas
+  setInterval(() => { if (st.ses && !st.fin) pintar(); }, 15e3);
+
+  if (!TRACK_API) estado('bad', 'Seguimiento no disponible', 'El servidor de seguimiento todavía no está configurado.');
+  else if (!/^[2-9a-hjkmnp-z]{12}$/.test(id)) estado('bad', 'Enlace incompleto', 'Falta el código del vuelo al final del enlace (después de «#»). Pide al piloto que lo comparta de nuevo.');
+  else consultar();
+  </script>
+</body>
+</html>

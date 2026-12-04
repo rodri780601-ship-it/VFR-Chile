@@ -1,6 +1,6 @@
 {
   "name": "vfr-chile",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "VFR Chile: planificador de vuelo VFR (web en GitHub Pages y app Android con Capacitor)",
   "scripts": {

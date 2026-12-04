@@ -143,11 +143,11 @@ $$('.tabbar button').forEach(b => b.onclick = () => showView(b.dataset.view));
 let enLinea = navigator.onLine;
 function updateNet() { const p = $('#net-pill'); p.textContent = enLinea ? 'En línea' : 'Sin conexión'; p.classList.toggle('off', !enLinea); }
 if (NATIVO) {
-  const onNet = s => { const antes = enLinea; enLinea = !!s.connected; updateNet(); if (enLinea && !antes) IFIS.alVolverConexion(); };
+  const onNet = s => { const antes = enLinea; enLinea = !!s.connected; updateNet(); if (enLinea && !antes) { IFIS.alVolverConexion(); TRK.alVolverConexion(); } };
   NP.Net.getStatus().then(onNet).catch(() => { });
   NP.Net.addListener('networkStatusChange', onNet);
 } else {
-  const onNet = () => { enLinea = navigator.onLine; updateNet(); };
+  const onNet = () => { const antes = enLinea; enLinea = navigator.onLine; updateNet(); if (enLinea && !antes) TRK.alVolverConexion(); };
   addEventListener('online', onNet); addEventListener('offline', onNet);
 }
 updateNet();
@@ -1255,6 +1255,7 @@ const SOS = {
         <span>Horario</span><b>${esc(a.h || '—')}</b></div>
       <h3>Teléfonos</h3>
       ${ph.length ? ph.map(p => `<a class="btn call" href="tel:${esc(p.tel)}"><span>${esc(p.label)}</span><b>${esc(p.show)}</b></a>`).join('') : '<p class="muted">El AIP no publica teléfono para este aeródromo.</p>'}
+      ${TRK.sosHtml()}
       <div class="alert bad" style="margin-top:12px">Emergencia: frecuencia 121.5 MHz · transponder 7700. Verifica por radio el estado de la pista y la autorización; los datos de pista provienen del AIP y pueden no estar vigentes.</div>
       <div class="btn-grid" style="margin-top:12px">
         <button class="btn primary" data-s="direct" type="button">Directo a ${esc(a.i)}</button>
@@ -1270,6 +1271,8 @@ const SOS = {
       else if (b.dataset.s === 'info') { closeModal(); showAd(a.i); }
       else if (b.dataset.s === 'again') { closeModal(); this.start(); }
       else if (b.dataset.s === 'clear') { closeModal(); this.clear(); }
+      else if (b.dataset.s === 'trk') TRK.compartir().then(ok => { if (!ok) TRK.copiar($('#sos-trk', body)); });
+      else if (b.dataset.s === 'trkc') TRK.copiar($('#sos-trk', body));
     };
   }
 };
@@ -1363,7 +1366,7 @@ const NAV = {
     if (!this.on) return;
     try {
       const id = await NP.BgGeo.addWatcher({
-        backgroundTitle: 'VFR Chile', backgroundMessage: 'VFR Chile registrando el vuelo', requestPermissions: true, stale: false, distanceFilter: 0
+        backgroundTitle: 'VFR Chile', backgroundMessage: TRK.activo() ? 'VFR Chile · registrando y compartiendo el vuelo' : 'VFR Chile registrando el vuelo', requestPermissions: true, stale: false, distanceFilter: 0
       }, (l, err) => {
         if (err) {
           setGps('off');
@@ -1374,6 +1377,13 @@ const NAV = {
       });
       if (this.on) this.watch = id; else NP.BgGeo.removeWatcher({ id }).catch(() => { }); // se detuvo mientras se pedían permisos
     } catch (e) { setGps('off'); toast('No se pudo iniciar el GPS'); }
+  },
+  /* Android: el texto de la notificación solo cambia reiniciando el watcher */
+  async reiniciarNativo() {
+    if (!NATIVO || !this.on || this.sim || this.watch == null) return;
+    const id = this.watch; this.watch = null;
+    try { await NP.BgGeo.removeWatcher({ id }); } catch (e) { }
+    if (this.on) this.startNativo();
   },
   stop() {
     if (this.watch != null) { if (NATIVO) NP.BgGeo.removeWatcher({ id: this.watch }).catch(() => { }); else navigator.geolocation.clearWatch(this.watch); }
@@ -1403,6 +1413,7 @@ const NAV = {
     if (Date.now() - this.lastLog > 5000) { this.track.push([+f.la.toFixed(6), +f.lo.toFixed(6), this.alt != null ? Math.round(this.alt) : null, f.t]); this.lastLog = Date.now(); if (MAP.trail) MAP.trail.addLatLng([f.la, f.lo]); }
     this.sequence();
     MAP.updateOwn(this.pos, this.trk);
+    registrarPosicion(f);
     if ($('#v-vuelo').classList.contains('active')) renderNav();
   },
   sequence() {
@@ -1448,7 +1459,7 @@ function clearRoute() {
   planChanged(); renderNav();
 }
 /* Detener la navegación quita también la ruta del mapa */
-function endNavigation() { const had = routeValid(); NAV.stop(); clearRoute(); if (had) toast('Navegación detenida · ruta eliminada'); }
+function endNavigation() { const had = routeValid(); NAV.stop(); clearRoute(); if (had) toast('Navegación detenida · ruta eliminada'); TRK.alDetenerGps(); }
 $('#nav-toggle').onclick = () => {
   if (!NAV.on) return NAV.start();
   if (routeValid() && !NAV.sim && !confirm('¿Detener la navegación? También se quitará la ruta del mapa.')) return;
@@ -1458,7 +1469,7 @@ $('#nav-sim').onclick = () => NAV.sim ? endNavigation() : NAV.simulate();
 $('#map-clear').onclick = () => {
   if (!routeValid() && !S.plan.dep && !S.plan.dest && !S.plan.wps.length) return toast('No hay ruta que borrar');
   if (!confirm('¿Borrar la ruta del mapa y del plan?')) return;
-  if (NAV.on) NAV.stop();
+  if (NAV.on) { NAV.stop(); TRK.alDetenerGps(); }
   clearRoute(); toast('Ruta eliminada');
 };
 $('#nav-direct').onclick = () => pickAerodrome('Directo a…', p => p && directTo(p));
@@ -1475,6 +1486,286 @@ $('#nav-gpx').onclick = () => {
   const seg = NAV.track.map(([la, lo, alt, t]) => `   <trkpt lat="${la}" lon="${lo}">${alt != null ? `<ele>${(alt / 3.28084).toFixed(0)}</ele>` : ''}<time>${new Date(t).toISOString()}</time></trkpt>`).join('\n');
   saveFile(`traza-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VFR Chile" xmlns="http://www.topografix.com/GPX/1/1">\n <trk><name>Vuelo ${new Date().toLocaleDateString('es-CL')}</name><trkseg>\n${seg}\n </trkseg></trk>\n</gpx>\n`, 'application/gpx+xml');
 };
+
+/* ------------------------------------------------------------------ SEGUIMIENTO EN VIVO
+   Envía la posición a un Worker de Cloudflare (carpeta worker/) para que otros sigan el vuelo en seguir.html.
+   Sin TRACK_API, o si el servidor no responde, la app funciona igual y el botón lo explica.
+   No usa temporizadores: cada posición del GPS decide si toca enviar (registrarPosicion). */
+const TRACK_API = ''; /* URL del Worker publicado, sin "/" final; p. ej. 'https://vfr-chile-track.TU-SUBDOMINIO.workers.dev' */
+const TRACK_VISOR = 'https://rodri780601-ship-it.github.io/VFR-Chile/seguir.html#';
+const TRK_KEY = 'vfrchile.track', TRK_COLA_MAX = 5000, TRK_LOTE = 200;
+const hhmmZ = d => String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+function registrarPosicion(fix) { try { TRK.registrar(fix); } catch (e) { } }
+
+const TRK = {
+  s: null,          // sesión: {id, token, expira, creado, reg, tipo, dep, dest, eta, estado, cola, ultT, ultOk, ultIntento, fallos, prox, aterrizar, redespegar}
+  enviando: false, lento: null, ultTrk: null,
+  cargar() {
+    try {
+      const s = JSON.parse(localStorage.getItem(TRK_KEY));
+      if (s && s.id && s.token && s.expira > Date.now()) { s.cola = Array.isArray(s.cola) ? s.cola : []; s.fallos = 0; s.prox = 0; this.s = s; }
+      else localStorage.removeItem(TRK_KEY);
+    } catch (e) { }
+    this.pintar();
+  },
+  guardar() { try { if (this.s) localStorage.setItem(TRK_KEY, JSON.stringify(this.s)); else localStorage.removeItem(TRK_KEY); } catch (e) { } },
+  activo() { if (this.s && Date.now() > this.s.expira) this.terminarLocal(); return !!this.s; },
+  link() { return TRACK_VISOR + this.s.id; },
+
+  async api(method, path, body, token) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null, to = ctl && setTimeout(() => ctl.abort(), 15000);
+    try {
+      const h = {}; if (body !== undefined) h['Content-Type'] = 'application/json'; if (token) h.Authorization = 'Bearer ' + token;
+      const r = await fetch(TRACK_API + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      let j = null; try { j = await r.json(); } catch (e) { }
+      return { st: r.status, j, ra: +r.headers.get('Retry-After') || 0 };
+    } catch (e) { return { st: 0, j: null, ra: 0 }; }
+    finally { if (to) clearTimeout(to); }
+  },
+
+  /* Llamada desde NAV.onFix con cada posición */
+  registrar(f) {
+    if (!this.activo()) return;
+    const s = this.s, ahora = Date.now(), gs = NAV.gs;
+    // Aterrizaje: menos de 30 kt durante 2 min después del despegue. Nuevo despegue: más de 40 kt.
+    if (s.estado === 'en_vuelo' && NAV.tAir) {
+      if (gs != null && gs < 30) {
+        if (!this.lento) this.lento = ahora;
+        else if (ahora - this.lento >= 120e3 && !s.aterrizar) { s.aterrizar = true; toast('Aterrizaje detectado: se informará en el seguimiento'); }
+      } else { this.lento = null; if (s.aterrizar && gs > 40) s.aterrizar = false; }
+    } else if (s.estado === 'aterrizado' && gs > 40 && !s.redespegar) s.redespegar = true;
+
+    // Muestreo: un punto cada 5 s, o antes (≥1 s) si el track cambia más de 15°
+    const t = NAV.sim ? ahora : Math.round(f.t || ahora), dt = t - (s.ultT || 0);
+    const giro = this.ultTrk != null && NAV.trk != null && Math.abs(((NAV.trk - this.ultTrk + 540) % 360) - 180) > 15;
+    if ((s.estado === 'en_vuelo' || s.redespegar) && !s.aterrizar && dt > 0 && (dt >= 5000 || (giro && dt >= 1000))) {
+      const r = (v, min, max) => v != null && isFinite(v) && v >= min && v <= max ? Math.round(v) : null;
+      s.cola.push({ t, lat: +f.la.toFixed(6), lon: +f.lo.toFixed(6), alt_ft: r(NAV.alt, -2000, 60000), gs_kt: r(gs, 0, 1000),
+        trk: NAV.trk != null ? Math.round(norm(NAV.trk)) % 360 : null, vs_fpm: r(NAV.vs, -20000, 20000), acc_m: r(f.acc, 0, 100000) });
+      if (s.cola.length > TRK_COLA_MAX) s.cola.splice(0, s.cola.length - TRK_COLA_MAX);
+      s.ultT = t; this.ultTrk = NAV.trk; this.guardar();
+    }
+    this.quizasEnviar();
+    this.pintar();
+  },
+
+  /* Decide si toca enviar: cada ≥15 s o con ≥20 puntos; con fallos, espera creciente (s.prox) */
+  quizasEnviar(forzar) {
+    const s = this.s; if (!s || this.enviando || !TRACK_API) return;
+    const ahora = Date.now(); if (ahora < (s.prox || 0)) return;
+    if (s.cola.length && (forzar || s.aterrizar || s.redespegar || ahora - (s.ultIntento || 0) >= 15000 || s.cola.length >= 20)) return this.enviar();
+    if (!s.cola.length && (s.aterrizar || s.redespegar)) return this.cambiarEstado();
+  },
+  falla(s) { s.fallos = (s.fallos || 0) + 1; s.prox = Date.now() + Math.min(300e3, 5000 * 2 ** Math.min(s.fallos - 1, 6)); },
+  async enviar() {
+    const s = this.s; this.enviando = true; s.ultIntento = Date.now();
+    const lote = s.cola.slice(0, TRK_LOTE);
+    const r = await this.api('POST', `/track/${s.id}/pos`, lote, s.token);
+    this.enviando = false;
+    if (this.s !== s) return;
+    if (r.st === 200) { s.cola.splice(0, lote.length); s.fallos = 0; s.ultOk = Date.now(); s.prox = Date.now() + 5000; } // el servidor acepta 1 lote cada 5 s
+    else if (r.st === 429) s.prox = Date.now() + (r.ra || 5) * 1000;
+    else if (r.st === 404 || r.st === 409) return this.perdida();
+    else if (r.st === 400 || r.st === 413) s.cola.splice(0, lote.length); // lote rechazado: no bloquear la cola
+    else this.falla(s);
+    this.guardar(); this.pintar();
+  },
+  async cambiarEstado() {
+    const s = this.s, nuevo = s.aterrizar ? 'aterrizado' : 'en_vuelo';
+    this.enviando = true; s.ultIntento = Date.now();
+    const r = await this.api('PATCH', `/track/${s.id}`, { estado: nuevo }, s.token);
+    this.enviando = false;
+    if (this.s !== s) return;
+    if (r.st === 200) {
+      s.estado = nuevo; s.aterrizar = s.redespegar = false; s.fallos = 0; s.ultOk = Date.now(); this.lento = null;
+      if (r.j && r.j.expira) s.expira = r.j.expira;
+      toast(nuevo === 'aterrizado' ? 'Seguimiento: aterrizaje informado' : 'Seguimiento: nuevo despegue informado');
+    } else if (r.st === 404 || r.st === 409) return this.perdida();
+    else this.falla(s);
+    this.guardar(); this.pintar();
+  },
+  alVolverConexion() { if (this.s) { this.s.prox = 0; this.quizasEnviar(true); } },
+  perdida() { this.terminarLocal(); toast('El seguimiento terminó o expiró en el servidor', 4000); },
+  terminarLocal() {
+    if (!this.s) return;
+    this.s = null; this.lento = null; this.ultTrk = null; this.guardar(); this.pintar();
+    NAV.reiniciarNativo(); // vuelve al texto normal de la notificación
+  },
+
+  sinSenal() { const s = this.s; return !!s && (s.fallos > 0 || (s.cola.length > 0 && Date.now() - (s.ultOk || s.creado) > 90e3)); },
+  pintar() {
+    const p = $('#trk-pill'), b = $('#nav-share'); if (!p || !b) return;
+    $('.topbar').classList.toggle('trk-on', !!this.s);
+    if (!this.s) { p.classList.add('hidden'); b.textContent = 'Compartir seguimiento'; b.classList.remove('on'); return; }
+    const n = this.s.cola.length, mal = this.sinSenal();
+    const txt = mal ? `SIN SEÑAL · ${n} pendiente${n === 1 ? '' : 's'}` : 'EN VIVO';
+    if (p.textContent !== txt) p.textContent = txt;
+    p.classList.toggle('wait', mal); p.classList.remove('hidden');
+    b.textContent = 'Seguimiento en vivo · ver enlace'; b.classList.add('on');
+  },
+
+  rutaTxt(s) { return s.dep && s.dest ? `${s.dep} → ${s.dest}` : ''; },
+  texto() {
+    const s = this.s, ruta = this.rutaTxt(s);
+    let t = `Sigue mi vuelo${s.reg ? ' ' + s.reg : ''}${ruta ? ' ' + ruta : ''} en vivo: ${this.link()}.`;
+    if (s.eta) { const d = new Date(s.eta); t += ` ETA ${hhmm(d)} (${hhmmZ(d)} UTC).`; }
+    return t;
+  },
+  async compartir() {
+    const text = this.texto();
+    if (NATIVO) { try { await NP.Share.share({ title: 'Seguimiento de vuelo', text, dialogTitle: 'Compartir seguimiento' }); return true; } catch (e) { return false; } }
+    if (navigator.share) { try { await navigator.share({ text }); return true; } catch (e) { return e && e.name === 'AbortError'; } }
+    return false;
+  },
+  async copiar(input) {
+    const v = input.value;
+    try { await navigator.clipboard.writeText(v); return toast('Enlace copiado'); } catch (e) { }
+    try { input.focus(); input.select(); if (document.execCommand('copy')) return toast('Enlace copiado'); } catch (e) { }
+    toast('Mantén presionado el enlace para copiarlo');
+  },
+
+  /* ETA "HH:MM" local → Date (hoy, o mañana si ya pasó hace más de 6 h). '' → null; inválida → undefined */
+  etaDe(v) {
+    v = (v || '').trim(); if (!v) return null;
+    const m = /^(\d{1,2}):?(\d{2})$/.exec(v); if (!m || +m[1] > 23 || +m[2] > 59) return undefined;
+    const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
+    if (d.getTime() < Date.now() - 6 * 3600e3) d.setDate(d.getDate() + 1);
+    return d;
+  },
+  etaSugerida() {
+    if (!routeValid()) return null;
+    const c = computePlan(); if (!c || !isFinite(c.ete)) return null;
+    return new Date(Math.max(Date.now(), c.t0.getTime()) + c.ete * 3600e3);
+  },
+  etaUtc(inp, out) { const f = () => { const d = this.etaDe(inp.value); out.textContent = d ? `${hhmmZ(d)} UTC · ${d.toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric' })}` : d === undefined ? 'Formato HH:MM (24 h)' : 'Sin ETA'; }; inp.oninput = f; f(); },
+
+  abrir() {
+    if (!TRACK_API) return openModal('Compartir seguimiento', `<div class="alert warn">El seguimiento en vivo todavía no está configurado en esta versión: falta publicar el servidor de seguimiento.</div>
+      <p class="note">El resto de la app funciona normalmente.</p>`);
+    if (this.activo()) return this.verActivo();
+    this.formulario();
+  },
+  avisoWeb() { return NATIVO ? '' : '<div class="alert warn">En el navegador, el envío se pausa con la pantalla apagada o si cambias de app. Mantén VFR Chile a la vista durante el vuelo (la pantalla se mantiene encendida mientras navegas). La app Android sigue enviando en segundo plano.</div>'; },
+  formulario() {
+    const pts = routeValid() ? routePts() : null, eta = this.etaSugerida();
+    const body = openModal('Compartir seguimiento', `
+      <p class="note">Crea un enlace para que otras personas vean tu posición en vivo durante el vuelo. No se piden ni se envían nombre, teléfono ni correo.</p>
+      <div class="field"><label for="tk-reg">Matrícula</label><input id="tk-reg" maxlength="12" autocapitalize="characters" autocomplete="off" value="${esc(S.ac.reg || '')}"></div>
+      <div class="field"><label for="tk-tipo">Tipo de aeronave</label><input id="tk-tipo" maxlength="24" autocomplete="off" value="${esc(S.ac.type || '')}"></div>
+      ${pts ? `<label class="chk"><input id="tk-ruta" type="checkbox" checked> Compartir la ruta planificada (${esc(pts.map(p => p.id).join(' → '))})</label>` : '<p class="note">Sin ruta planificada: solo se compartirá la posición.</p>'}
+      <div class="field" style="margin-top:10px"><label for="tk-eta">ETA (hora local, 24 h)</label><input id="tk-eta" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" value="${eta ? hhmm(eta) : ''}"><small id="tk-eta-utc" class="muted"></small></div>
+      <p class="note">Quien tenga el enlace verá tu posición, altitud y velocidad hasta que detengas el seguimiento o, como máximo, 12 horas. Los datos se borran 2 horas después del aterrizaje.</p>
+      ${this.avisoWeb()}
+      <div id="tk-msg"></div>
+      <div class="btn-grid" style="margin-top:12px"><button id="tk-crear" class="btn primary" type="button">Crear enlace y compartir</button><button id="tk-cancel" class="btn" type="button">Cancelar</button></div>`);
+    this.etaUtc($('#tk-eta', body), $('#tk-eta-utc', body));
+    $('#tk-cancel', body).onclick = closeModal;
+    $('#tk-crear', body).onclick = () => this.crear(body, pts);
+  },
+  async crear(body, pts) {
+    const msg = m => { $('#tk-msg', body).innerHTML = m; }, btn = $('#tk-crear', body);
+    const eta = this.etaDe($('#tk-eta', body).value);
+    if (eta === undefined) return msg('<div class="alert bad">Revisa la ETA: usa el formato HH:MM (24 h).</div>');
+    const reg = $('#tk-reg', body).value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12), tipo = $('#tk-tipo', body).value.trim().slice(0, 24);
+    const conRuta = !!(pts && $('#tk-ruta', body) && $('#tk-ruta', body).checked);
+    const ruta = conRuta ? pts.map(p => ({ id: String(p.id).slice(0, 16), lat: +p.la.toFixed(5), lon: +p.lo.toFixed(5) })) : [];
+    const c = routeValid() ? computePlan() : null, ahora = Date.now();
+    const salida = NAV.tAir || (c && Math.abs(c.t0.getTime() - ahora) < 20 * 3600e3 ? c.t0.getTime() : null);
+    btn.disabled = true; msg('<p class="note">Creando enlace…</p>');
+    const r = await this.api('POST', '/track', { matricula: reg, tipo, ruta, salida, eta: eta ? eta.getTime() : null });
+    btn.disabled = false;
+    if (r.st !== 201 || !r.j || !r.j.id) {
+      return msg(`<div class="alert bad">${r.st === 0 ? 'No se pudo conectar con el servidor de seguimiento. Revisa la conexión e inténtalo de nuevo.'
+        : r.st === 429 ? esc((r.j && r.j.mensaje) || 'Demasiados seguimientos creados. Intenta más tarde.')
+          : `El servidor de seguimiento no respondió correctamente (código ${r.st}).`} La navegación funciona igual.</div>`);
+    }
+    this.s = { id: r.j.id, token: r.j.token, expira: r.j.expira, creado: ahora, reg, tipo, dep: conRuta ? ruta[0].id : '', dest: conRuta ? ruta[ruta.length - 1].id : '',
+      eta: eta ? eta.getTime() : null, estado: 'en_vuelo', cola: [], ultT: 0, ultOk: 0, ultIntento: 0, fallos: 0, prox: 0 };
+    this.lento = null; this.ultTrk = null;
+    this.guardar(); this.pintar();
+    if (!NAV.on) NAV.start(); else NAV.reiniciarNativo();
+    this.verActivo();
+    this.compartir();
+  },
+  verActivo() {
+    const s = this.s; if (!s) return;
+    const n = s.cola.length, mal = this.sinSenal(), link = this.link();
+    const est = s.aterrizar ? 'Aterrizaje detectado (informando…)' : s.estado === 'aterrizado' ? 'Aterrizado' : 'En vuelo';
+    const body = openModal('Seguimiento en vivo', `
+      <div class="alert ${mal ? 'warn' : 'ok'}" style="margin-top:0">${mal ? `Sin señal: ${n} posición${n === 1 ? '' : 'es'} pendiente${n === 1 ? '' : 's'}. Se enviarán al recuperar la conexión.` : s.ultOk ? 'Compartiendo tu posición en vivo.' : 'Enlace creado. La primera posición se envía al recibir señal GPS.'}</div>
+      ${!NAV.on ? '<div class="alert warn">El GPS está detenido: no se envían posiciones. <button id="tk-gps" class="btn small" type="button">Iniciar GPS</button></div>' : ''}
+      <div class="field" style="margin-top:10px"><label for="tk-link">Enlace para seguir el vuelo</label><input id="tk-link" class="trk-link" readonly value="${esc(link)}"></div>
+      <div class="btn-grid"><button id="tk-share" class="btn primary" type="button">Compartir</button>
+        <a class="btn" style="text-align:center;text-decoration:none;color:inherit" href="https://wa.me/?text=${encodeURIComponent(this.texto())}" target="_blank" rel="noopener">WhatsApp</a>
+        <button id="tk-copy" class="btn" type="button">Copiar enlace</button></div>
+      <div class="kv">${s.reg || s.tipo ? `<span>Aeronave</span><b>${esc([s.reg, s.tipo].filter(Boolean).join(' · '))}</b>` : ''}
+        ${this.rutaTxt(s) ? `<span>Ruta</span><b>${esc(this.rutaTxt(s))}</b>` : ''}
+        <span>Estado</span><b>${est}</b>
+        <span>Pendientes</span><b>${n}</b>
+        <span>Expira</span><b>${hhmm(new Date(s.expira))} (${hhmmZ(new Date(s.expira))} UTC)</b></div>
+      <div class="field"><label for="tk-eta">ETA (hora local, 24 h)</label><div style="display:flex;gap:6px"><input id="tk-eta" inputmode="numeric" maxlength="5" placeholder="HH:MM" autocomplete="off" value="${s.eta ? hhmm(new Date(s.eta)) : ''}" style="flex:1"><button id="tk-eta-ok" class="btn small" type="button">Actualizar ETA</button></div><small id="tk-eta-utc" class="muted"></small></div>
+      ${this.avisoWeb()}
+      <div id="tk-msg"></div>
+      <button id="tk-stop" class="btn danger" type="button" style="width:100%;margin-top:12px">Detener seguimiento</button>`);
+    this.etaUtc($('#tk-eta', body), $('#tk-eta-utc', body));
+    $('#tk-share', body).onclick = async () => { if (!(await this.compartir())) this.copiar($('#tk-link', body)); };
+    $('#tk-copy', body).onclick = () => this.copiar($('#tk-link', body));
+    const g = $('#tk-gps', body); if (g) g.onclick = () => { NAV.start(); closeModal(); };
+    $('#tk-eta-ok', body).onclick = async () => {
+      const d = this.etaDe($('#tk-eta', body).value); if (d === undefined) return toast('ETA: usa el formato HH:MM');
+      const r = await this.api('PATCH', `/track/${s.id}`, { eta: d ? d.getTime() : null }, s.token);
+      if (r.st === 200) { s.eta = d ? d.getTime() : null; this.guardar(); toast('ETA actualizada'); this.verActivo(); }
+      else if (r.st === 404 || r.st === 409) { closeModal(); this.perdida(); }
+      else toast('No se pudo actualizar la ETA: sin conexión con el servidor');
+    };
+    $('#tk-stop', body).onclick = () => this.preguntarDetener();
+  },
+  preguntarDetener(intro) {
+    const body = openModal('Detener seguimiento', `${intro || ''}
+      <p>Al finalizar, el enlace mostrará «Finalizado» durante 2 horas y luego se borrarán todos los datos. También puedes borrarlos ahora.</p>
+      <div id="tk-msg"></div>
+      <div class="btn-grid" style="margin-top:12px">
+        <button class="btn danger" data-d="fin" type="button">Finalizar seguimiento</button>
+        <button class="btn" data-d="borrar" type="button">Finalizar y borrar ahora</button>
+        <button class="btn" data-d="no" type="button">${intro ? 'Mantener enlace activo' : 'Cancelar'}</button></div>`);
+    body.onclick = async e => {
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      if (b.dataset.d === 'no') return closeModal();
+      body.querySelectorAll('[data-d]').forEach(x => x.disabled = true);
+      $('#tk-msg', body).innerHTML = '<p class="note">Avisando al servidor…</p>';
+      await this.detener(b.dataset.d === 'borrar');
+      closeModal();
+    };
+  },
+  async detener(borrar) {
+    const s = this.s; if (!s) return;
+    if (!borrar && s.cola.length) { // últimos puntos pendientes
+      for (let i = 0; i < 20 && this.enviando; i++) await esperar(250);
+      const w = (s.prox || 0) - Date.now(); if (w > 0 && w <= 6000) await esperar(w);
+      if (this.s === s && !this.enviando) await this.enviar();
+      if (this.s !== s) return;
+    }
+    const r = borrar ? await this.api('DELETE', `/track/${s.id}`, undefined, s.token) : await this.api('PATCH', `/track/${s.id}`, { estado: 'finalizado' }, s.token);
+    this.terminarLocal();
+    if (r.st === 200 || r.st === 204 || r.st === 404) toast(borrar ? 'Seguimiento finalizado y borrado' : 'Seguimiento finalizado');
+    else toast(`Seguimiento detenido en la app. El servidor no respondió: el enlace expira solo a las ${hhmm(new Date(s.expira))}.`, 5000);
+  },
+  /* Al detener el GPS con una sesión activa */
+  alDetenerGps() {
+    if (!this.activo()) return;
+    this.preguntarDetener('<div class="alert warn" style="margin-top:0">El GPS se detuvo, pero el enlace de seguimiento sigue compartido. Quien lo mire verá «Sin señal».</div>');
+  },
+  /* Bloque para la ventana SOS */
+  sosHtml() {
+    if (!this.activo()) return '';
+    return `<h3>Seguimiento en vivo</h3><div class="field"><input id="sos-trk" class="trk-link" readonly value="${esc(this.link())}"></div>
+      <div class="btn-grid"><button class="btn" data-s="trk" type="button">Compartir enlace</button><button class="btn" data-s="trkc" type="button">Copiar enlace</button></div>`;
+  }
+};
+TRK.cargar();
+$('#nav-share').onclick = () => TRK.abrir();
+$('#trk-pill').onclick = () => TRK.abrir();
 
 function setT(id, v) { const el = $('#' + id); if (el && el.textContent !== String(v)) el.textContent = v; }
 function renderNav() {
@@ -1708,7 +1999,7 @@ $('#btn-info').onclick = () => {
     <button id="reset-all" class="btn danger small" type="button">Borrar todos los datos guardados</button>`);
   $('#reset-all').onclick = async () => {
     if (!confirm('Se borrarán planes, aeronave y preferencias.')) return;
-    localStorage.removeItem(LS); localStorage.removeItem('vfrchile.wx');
+    localStorage.removeItem(LS); localStorage.removeItem('vfrchile.wx'); localStorage.removeItem(TRK_KEY);
     if (NATIVO) { localStorage.removeItem(NOTAM_KEY); localStorage.removeItem(AD_KEY); await TILES.clear(); }
     location.reload();
   };

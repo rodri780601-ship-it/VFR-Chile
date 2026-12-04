@@ -1,0 +1,29 @@
+# Worker de seguimiento en vivo de VFR Chile. Publicar: npx wrangler deploy (ver README.md)
+name = "vfr-chile-track"
+main = "src/index.js"
+compatibility_date = "2026-03-01"
+workers_dev = true
+preview_urls = false
+
+# Límites de creación de sesiones (por IP en memoria y total por día)
+[vars]
+LIMITE_IP_HORA = "6"
+LIMITE_IP_DIA = "20"
+LIMITE_GLOBAL_DIA = "500"
+
+[[durable_objects.bindings]]
+name = "SESION"
+class_name = "Sesion"
+
+[[durable_objects.bindings]]
+name = "LIMITADOR"
+class_name = "Limitador"
+
+# Plan gratuito: solo Durable Objects con SQLite
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Sesion", "Limitador"]
+
+# Sin registros persistentes de solicitudes (no guardar IP ni contenido)
+[observability]
+enabled = false
