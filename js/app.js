@@ -3,6 +3,25 @@
    Herramienta de apoyo: no reemplaza el AIP vigente, los NOTAM, el briefing oficial ni los instrumentos de la aeronave. */
 'use strict';
 
+/* ------------------------------------------------------------------ app nativa (Capacitor, Android)
+   En la web (GitHub Pages) window.Capacitor no existe: NATIVO es false y todo sigue igual.
+   En Android, www/vendor/capacitor.js (copiado por tools/build-web.mjs) expone registerPlugin. */
+const NATIVO = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.registerPlugin);
+const CAP = n => window.Capacitor.registerPlugin(n);
+const NP = NATIVO ? {
+  Geo: CAP('Geolocation'), BgGeo: CAP('BackgroundGeolocation'), Awake: CAP('KeepAwake'), FS: CAP('Filesystem'), Share: CAP('Share'),
+  Net: CAP('Network'), Bar: CAP('StatusBar'), Notif: CAP('LocalNotifications'),
+  Http: (window.capacitorExports && window.capacitorExports.CapacitorHttp) || CAP('CapacitorHttp')
+} : {};
+/* Aeródromos actualizados desde la API del IFIS (solo nativo): reemplazan a data/aerodromos.js si hay copia guardada */
+const AD_KEY = 'vfrchile.ad';
+if (NATIVO) {
+  try {
+    const c = JSON.parse(localStorage.getItem(AD_KEY));
+    if (c && Array.isArray(c.list) && c.list.length > 100) { window.AERODROMOS = c.list; window.AD_FECHA = c.fecha; }
+  } catch (e) { }
+}
+
 /* ------------------------------------------------------------------ utilidades */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -121,8 +140,17 @@ function showView(id) {
 }
 $$('.tabbar button').forEach(b => b.onclick = () => showView(b.dataset.view));
 
-function updateNet() { const p = $('#net-pill'); p.textContent = navigator.onLine ? 'En línea' : 'Sin conexión'; p.classList.toggle('off', !navigator.onLine); }
-addEventListener('online', updateNet); addEventListener('offline', updateNet); updateNet();
+let enLinea = navigator.onLine;
+function updateNet() { const p = $('#net-pill'); p.textContent = enLinea ? 'En línea' : 'Sin conexión'; p.classList.toggle('off', !enLinea); }
+if (NATIVO) {
+  const onNet = s => { const antes = enLinea; enLinea = !!s.connected; updateNet(); if (enLinea && !antes) IFIS.alVolverConexion(); };
+  NP.Net.getStatus().then(onNet).catch(() => { });
+  NP.Net.addListener('networkStatusChange', onNet);
+} else {
+  const onNet = () => { enLinea = navigator.onLine; updateNet(); };
+  addEventListener('online', onNet); addEventListener('offline', onNet);
+}
+updateNet();
 
 function adTags(a) {
   let t = '';
@@ -200,15 +228,16 @@ function showAd(icao) {
       <button class="btn" data-a="map" type="button">Ver en mapa</button>
       ${a.m ? '<button class="btn" data-a="wx" type="button">METAR / TAF</button>' : '<button class="btn" data-a="fc" type="button">Pronóstico</button>'}
       <button class="btn warn" data-a="direct" type="button">Directo a</button>
-      <a class="btn" href="${notamUrl(a.i)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">NOTAM</a>
+      ${NATIVO ? `<button class="btn" data-a="notam" type="button">${esc(notamLabel(a.i))}</button>` : `<a class="btn" href="${notamUrl(a.i)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">NOTAM</a>`}
       ${a.u ? `<a class="btn" href="${esc(a.u)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Ficha AIP (PDF)</a>` : ''}
       ${EA && EA.cartas && EA.cartas.vac[a.i] ? `<a class="btn" href="${esc(EA.cartas.vac[a.i])}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Carta visual VAC (PDF)</a>` : ''}
     </div>
-    <p class="note">Datos AIP al ${esc(window.AD_FECHA || '')}. Revisa NOTAM y la publicación vigente antes de operar.</p>`);
+    <p class="note">${NATIVO ? 'Datos del IFIS (DGAC) al' : 'Datos AIP al'} ${esc(window.AD_FECHA || '')}. Revisa NOTAM y la publicación vigente antes de operar.</p>`);
   body.onclick = e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const act = b.dataset.a; closeModal();
-    if (act === 'map') { showView('v-mapa'); MAP.focus(a); }
+    if (act === 'notam') showNotam(a.i);
+    else if (act === 'map') { showView('v-mapa'); MAP.focus(a); }
     else if (act === 'wx') { showView('v-meteo'); $('#wx-ids').value = a.i; loadMetar([a.i]); }
     else if (act === 'fc') { S.wxAd = a.i; save(); renderPickers(); showView('v-meteo'); loadForecast(); }
     else if (act === 'direct') { directTo({ i: a.i }); }
@@ -602,7 +631,10 @@ function briefingText() {
 }
 $('#act-share').onclick = async () => {
   const t = briefingText(); if (!t) return toast('Define origen y destino');
-  if (navigator.share) { try { await navigator.share({ title: 'Plan de vuelo VFR', text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  if (NATIVO) {
+    try { await NP.Share.share({ title: 'Plan de vuelo VFR', text: t, dialogTitle: 'Compartir briefing' }); return; }
+    catch (e) { if (/cancel/i.test((e && e.message) || '')) return; }
+  } else if (navigator.share) { try { await navigator.share({ title: 'Plan de vuelo VFR', text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(t); toast('Briefing copiado al portapapeles'); } catch (e) { openModal('Briefing', `<pre class="raw">${esc(t)}</pre>`); }
 };
 function download(name, text, type) {
@@ -610,12 +642,20 @@ function download(name, text, type) {
   a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+/* Exportar un archivo de texto: en la web se descarga; en Android se guarda en caché y se abre el menú Compartir */
+async function saveFile(name, text, type) {
+  if (!NATIVO) return download(name, text, type);
+  try {
+    const r = await NP.FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    await NP.Share.share({ title: name, files: [r.uri], dialogTitle: 'Compartir ' + name });
+  } catch (e) { if (!/cancel/i.test((e && e.message) || '')) toast('No se pudo exportar el archivo'); }
+}
 function gpxRoute() {
   const pts = routePts(); const nm = pts.map(p => p.id).join('-');
   const wpt = pts.map(p => `  <rtept lat="${p.la}" lon="${p.lo}"><name>${esc(p.id)}</name>${p.e != null ? `<ele>${(p.e / 3.28084).toFixed(0)}</ele>` : ''}<desc>${esc(p.name)}</desc></rtept>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VFR Chile" xmlns="http://www.topografix.com/GPX/1/1">\n <rte><name>${esc(nm)}</name>\n${wpt}\n </rte>\n</gpx>\n`;
 }
-$('#act-gpx').onclick = () => { if (!routeValid()) return toast('Define origen y destino'); download(routePts().map(p => p.id).join('-') + '.gpx', gpxRoute(), 'application/gpx+xml'); };
+$('#act-gpx').onclick = () => { if (!routeValid()) return toast('Define origen y destino'); saveFile(routePts().map(p => p.id).join('-') + '.gpx', gpxRoute(), 'application/gpx+xml'); };
 
 /* ------------------------------------------------------------------ METEOROLOGÍA */
 function visKm(v) {
@@ -942,6 +982,51 @@ function applyAvoid(av) {
   toast(`Ruta con ${k} punto${k === 1 ? '' : 's'} de desvío`);
 }
 
+/* ------------------------------------------------------------------ teselas sin conexión (solo Android)
+   En la web el service worker guarda las teselas vistas. En la app nativa no hay service worker:
+   cada tesela vista se guarda en el caché de la app (Filesystem) y se reutiliza sin conexión.
+   Máximo TILE_MAX teselas; se borran las más antiguas (igual que sw.js). */
+const TILE_MAX = 3000, TILE_IDX = 'vfrchile.tiles';
+const TILES = {
+  idx: null, dirty: false,
+  list() { if (!this.idx) { try { this.idx = JSON.parse(localStorage.getItem(TILE_IDX)) || []; } catch (e) { this.idx = []; } } return this.idx; },
+  saveIdx() { if (this.dirty) return; this.dirty = true; setTimeout(() => { this.dirty = false; try { localStorage.setItem(TILE_IDX, JSON.stringify(this.idx)); } catch (e) { } }, 2000); },
+  async put(path, b64) {
+    try {
+      await NP.FS.writeFile({ path, data: b64, directory: 'CACHE', recursive: true });
+      const lst = this.list(); lst.push(path);
+      while (lst.length > TILE_MAX) NP.FS.deleteFile({ path: lst.shift(), directory: 'CACHE' }).catch(() => { });
+      this.saveIdx();
+    } catch (e) { }
+  },
+  clear() { this.idx = []; try { localStorage.removeItem(TILE_IDX); } catch (e) { } return NP.FS.rmdir({ path: 'tiles', directory: 'CACHE', recursive: true }).catch(() => { }); }
+};
+function tileLayerCache(url, opts) {
+  const Layer = L.TileLayer.extend({
+    createTile(coords, done) {
+      const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
+      const path = `tiles/${this.options.cacheKey}/${this._getZoomForUrl()}/${coords.x}/${coords.y}.png`, src = this.getTileUrl(coords);
+      L.DomEvent.on(img, 'load', L.Util.bind(this._tileOnLoad, this, done, img));
+      L.DomEvent.on(img, 'error', L.Util.bind(this._tileOnError, this, done, img));
+      NP.FS.readFile({ path, directory: 'CACHE' })
+        .then(r => { img.src = 'data:image/png;base64,' + r.data; })
+        .catch(() => {
+          img.crossOrigin = '';   // OSM y OpenTopoMap permiten CORS: la imagen se puede copiar a un canvas para guardarla
+          img.addEventListener('load', () => {
+            try {
+              const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+              c.getContext('2d').drawImage(img, 0, 0);
+              TILES.put(path, c.toDataURL('image/png').split(',')[1]);
+            } catch (e) { }
+          }, { once: true });
+          img.src = src;
+        });
+      return img;
+    }
+  });
+  return new Layer(url, opts);
+}
+
 /* ------------------------------------------------------------------ MAPA */
 const MAP = {
   map: null, zoneLayer: null, adLayer: null, routeLayer: null, metarLayer: null, own: null, trail: null, base: {},
@@ -950,9 +1035,10 @@ const MAP = {
     const v = S.map.view || { c: [-33.45, -70.66], z: 7 };
     const m = this.map = L.map('map', { preferCanvas: true, zoomControl: false, attributionControl: true }).setView(v.c, v.z);
     L.control.zoom({ position: 'bottomright' }).addTo(m);
+    const TL = NATIVO ? tileLayerCache : (u, o) => L.tileLayer(u, o);  // en la web el caché de teselas lo hace el service worker
     this.base = {
-      osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap' }),
-      topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, crossOrigin: true, attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)' })
+      osm: TL('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: '© OpenStreetMap', cacheKey: 'osm' }),
+      topo: TL('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, crossOrigin: true, attribution: '© OpenStreetMap, SRTM · © OpenTopoMap (CC-BY-SA)', cacheKey: 'topo' })
     };
     if (!this.base[S.map.layer]) S.map.layer = 'osm';   // p. ej. quien tenía guardada la capa satelital ya retirada
     this.base[S.map.layer].addTo(m);
@@ -967,7 +1053,7 @@ const MAP = {
       const el = e.popup.getElement(); el.onclick = ev => {
         const b = ev.target.closest('[data-pa]'); if (!b) return;
         const p = JSON.parse(b.dataset.p), act = b.dataset.pa; m.closePopup();
-        if (act === 'info') showAd(p.i); else if (act === 'direct') directTo(p); else setRoutePoint(act, p);
+        if (act === 'info') showAd(p.i); else if (act === 'notam') showNotam(p.i); else if (act === 'direct') directTo(p); else setRoutePoint(act, p);
       };
     });
     setTimeout(() => { const h = $('.map-hint'); if (h) h.style.opacity = 0; }, 6000);
@@ -1023,7 +1109,7 @@ const MAP = {
       <div class="pbtns"><button data-pa="dep" data-p="${p}">Origen</button><button class="primary" data-pa="dest" data-p="${p}">Destino</button>
       <button data-pa="wp" data-p="${p}">+ Punto</button><button data-pa="info" data-p="${p}">Ficha</button>
       <button data-pa="alt" data-p="${p}">Alternativa</button><button data-pa="direct" data-p="${p}">Directo a</button>
-      <a href="${notamUrl(a.i)}" target="_blank" rel="noopener">NOTAM</a></div></div>`;
+      ${NATIVO ? `<button data-pa="notam" data-p="${p}" style="grid-column:1/-1">${esc(notamLabel(a.i))}</button>` : `<a href="${notamUrl(a.i)}" target="_blank" rel="noopener">NOTAM</a>`}</div></div>`;
   },
   customPoint(ll) {
     const p = esc(JSON.stringify({ n: 'WP' + (S.plan.wps.filter(w => !w.i).length + 1), la: +ll.lat.toFixed(5), lo: +ll.lng.toFixed(5) }));
@@ -1117,6 +1203,12 @@ function sosCandidates(pos) {
 function getFix() {
   return new Promise(res => {
     if (NAV.on && NAV.pos) return res({ ...NAV.pos, live: true });
+    if (NATIVO) {
+      NP.Geo.getCurrentPosition({ enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 })
+        .then(p => res({ la: p.coords.latitude, lo: p.coords.longitude, live: true }))
+        .catch(() => res(NAV.pos ? { ...NAV.pos, live: false } : null));
+      return;
+    }
     if (!navigator.geolocation) return res(NAV.pos ? { ...NAV.pos, live: false } : null);
     navigator.geolocation.getCurrentPosition(p => res({ la: p.coords.latitude, lo: p.coords.longitude, live: true }),
       () => res(NAV.pos ? { ...NAV.pos, live: false } : null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
@@ -1241,7 +1333,7 @@ $('#ad-reg').innerHTML += REGIONES.map(r => `<option>${esc(r)}</option>`).join('
 ['ad-q', 'ad-type', 'ad-use', 'ad-reg', 'ad-near'].forEach(id => $('#' + id).addEventListener('input', () => { if (id === 'ad-near' && $('#ad-near').checked && !NAV.pos) { NAV.start(); toast('Activando GPS…'); } renderAdList(); }));
 function renderAdList() {
   const r = searchAd($('#ad-q').value, { type: $('#ad-type').value, use: $('#ad-use').value, reg: $('#ad-reg').value, near: $('#ad-near').checked, pos: NAV.pos });
-  $('#ad-count').textContent = `${r.length} de ${AD.length} aeródromos y helipuertos · AIP al ${window.AD_FECHA || ''}`;
+  $('#ad-count').textContent = `${r.length} de ${AD.length} aeródromos y helipuertos · ${NATIVO ? 'IFIS' : 'AIP'} al ${window.AD_FECHA || ''}${NATIVO && IFIS.notam ? ' · NOTAM ' + fmtAt(IFIS.notam.at) : ''}`;
   $('#ad-list').innerHTML = r.slice(0, 200).map(a => adItem(a)).join('') + (r.length > 200 ? '<p class="muted">Refina la búsqueda para ver más.</p>' : '');
 }
 $('#ad-list').onclick = e => { const it = e.target.closest('[data-icao]'); if (it) showAd(it.dataset.icao); };
@@ -1255,20 +1347,45 @@ const NAV = {
   legFrom() { return this.direct ? this.directFrom : this.route[this.idx - 1]; },
   start() {
     if (this.on) return;
-    if (!('geolocation' in navigator)) return toast('Este dispositivo no tiene GPS disponible');
+    if (!NATIVO && !('geolocation' in navigator)) return toast('Este dispositivo no tiene GPS disponible');
     this.on = true; setGps('wait');
     if (!this.route.length) this.loadRoute();
-    this.watch = navigator.geolocation.watchPosition(p => this.onFix({
+    if (NATIVO) this.startNativo();
+    else this.watch = navigator.geolocation.watchPosition(p => this.onFix({
       la: p.coords.latitude, lo: p.coords.longitude, alt: p.coords.altitude, spd: p.coords.speed, hdg: p.coords.heading, acc: p.coords.accuracy, t: p.timestamp
     }), err => { setGps('off'); toast(err.code === 1 ? 'Permiso de ubicación denegado' : 'Sin señal GPS'); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
     this.keepAwake(); renderNav();
   },
-  stop() {
-    if (this.watch != null) navigator.geolocation.clearWatch(this.watch);
-    clearInterval(this.simT); this.watch = null; this.on = false; this.sim = false; setGps('off');
-    if (this.wake) { this.wake.release().catch(() => { }); this.wake = null; } renderNav();
+  /* Android: servicio en primer plano con notificación, para seguir registrando con la pantalla apagada
+     o con otra app delante (no usa el permiso de ubicación en segundo plano). */
+  async startNativo() {
+    try { const p = await NP.Notif.checkPermissions(); if (p.display !== 'granted') await NP.Notif.requestPermissions(); } catch (e) { }
+    if (!this.on) return;
+    try {
+      const id = await NP.BgGeo.addWatcher({
+        backgroundTitle: 'VFR Chile', backgroundMessage: 'VFR Chile registrando el vuelo', requestPermissions: true, stale: false, distanceFilter: 0
+      }, (l, err) => {
+        if (err) {
+          setGps('off');
+          if (err.code === 'NOT_AUTHORIZED') { toast('Permiso de ubicación denegado'); this.stop(); } else toast('Sin señal GPS');
+          return;
+        }
+        if (l) this.onFix({ la: l.latitude, lo: l.longitude, alt: l.altitude, spd: l.speed, hdg: l.bearing, acc: l.accuracy, t: l.time || Date.now() });
+      });
+      if (this.on) this.watch = id; else NP.BgGeo.removeWatcher({ id }).catch(() => { }); // se detuvo mientras se pedían permisos
+    } catch (e) { setGps('off'); toast('No se pudo iniciar el GPS'); }
   },
-  async keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') this.wake = await navigator.wakeLock.request('screen'); } catch (e) { } },
+  stop() {
+    if (this.watch != null) { if (NATIVO) NP.BgGeo.removeWatcher({ id: this.watch }).catch(() => { }); else navigator.geolocation.clearWatch(this.watch); }
+    clearInterval(this.simT); this.watch = null; this.on = false; this.sim = false; setGps('off');
+    if (NATIVO) { if (this.wake) NP.Awake.allowSleep().catch(() => { }); this.wake = null; }
+    else if (this.wake) { this.wake.release().catch(() => { }); this.wake = null; }
+    renderNav();
+  },
+  async keepAwake() {
+    if (NATIVO) { try { await NP.Awake.keepAwake(); this.wake = true; } catch (e) { } return; }
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') this.wake = await navigator.wakeLock.request('screen'); } catch (e) { }
+  },
   onFix(f) {
     setGps('on');
     const prev = this.pos; this.pos = { la: f.la, lo: f.lo }; this.acc = f.acc;
@@ -1356,7 +1473,7 @@ $('#nav-nearest').onclick = () => {
 $('#nav-gpx').onclick = () => {
   if (!NAV.track.length) return toast('Aún no hay traza registrada');
   const seg = NAV.track.map(([la, lo, alt, t]) => `   <trkpt lat="${la}" lon="${lo}">${alt != null ? `<ele>${(alt / 3.28084).toFixed(0)}</ele>` : ''}<time>${new Date(t).toISOString()}</time></trkpt>`).join('\n');
-  download(`traza-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VFR Chile" xmlns="http://www.topografix.com/GPX/1/1">\n <trk><name>Vuelo ${new Date().toLocaleDateString('es-CL')}</name><trkseg>\n${seg}\n </trkseg></trk>\n</gpx>\n`, 'application/gpx+xml');
+  saveFile(`traza-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.gpx`, `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VFR Chile" xmlns="http://www.topografix.com/GPX/1/1">\n <trk><name>Vuelo ${new Date().toLocaleDateString('es-CL')}</name><trkseg>\n${seg}\n </trkseg></trk>\n</gpx>\n`, 'application/gpx+xml');
 };
 
 function setT(id, v) { const el = $('#' + id); if (el && el.textContent !== String(v)) el.textContent = v; }
@@ -1445,6 +1562,125 @@ function drawHsi(trk, brgT, dtkT) {
   if (dtkT != null) { k.style.display = ''; k.setAttribute('transform', `rotate(${dtkT - mv})`); } else k.style.display = 'none';
 }
 
+/* ------------------------------------------------------------------ NOTAM y aeródromos desde el IFIS (solo Android)
+   La API del IFIS (aipchile.dgac.gob.cl/api) no envía cabeceras CORS: desde la web no se puede consultar.
+   En la app nativa CapacitorHttp hace la petición desde Android, sin esa restricción.
+   NOTAM: al abrir y cada 10 min con la app visible. Aeródromos: una vez al día. Todo queda guardado en el dispositivo. */
+const IFIS_API = 'https://aipchile.dgac.gob.cl/api/', IFIS_UA = 'VFR-Chile/1.0 (Android)';
+const NOTAM_KEY = 'vfrchile.notam', NOTAM_CADA = 10 * 60e3, AD_CADA = 24 * 3600e3;
+const fmtAt = ts => { const d = new Date(ts), z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}-${z(d.getMonth() + 1)} ${hhmm(d)}`; };
+/* Fecha/hora NOTAM "AAMMDDHHMM" (UTC), "PERM" o con "EST" (estimada) */
+function notamFecha(s) {
+  s = String(s || '').trim(); if (!s) return ''; if (/^PERM/i.test(s)) return 'permanente';
+  const m = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*(EST)?/i.exec(s); if (!m) return s;
+  return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]} UTC${m[6] ? ' (estimada)' : ''}`;
+}
+function notamDesde(s) { const m = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(String(s || '')); return m ? Date.UTC(2000 + +m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null; }
+
+/* Convierte un registro de /api/aerodrome al formato compacto de data/aerodromos.js (la región se conserva del registro previo) */
+function apiToAd(b, prev) {
+  const TT = { 1: 'C', 3: 'M', 7: 'H' };
+  const s = v => v == null ? '' : String(v).replace(/\r/g, '').trim();
+  const obs = s(b.Observaciones).replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim();
+  const fld = k => { const m = new RegExp(String.raw`^[ \t]*${k}[ \t]*:[ \t]*(.*\S)`, 'mi').exec(obs); return m ? m[1].trim() : ''; };
+  const et = s(b.Elevacion);
+  const ftOf = t => { const m = /(-?\d+(?:[.,]\d+)?)\s*ft/i.exec(t) || /\/\s*(-?\d+(?:[.,]\d+)?)/.exec(t) || /m\s+(-?\d+(?:[.,]\d+)?)\s*$/.exec(t); return m ? Math.round(+m[1].replace(',', '.')) : null; };
+  const a = {
+    i: s(b.DesignadorOaci), ia: s(b.DesignadorIata), n: s(b.Aerodromo), t: TT[b.AerodromoTipoId] || (prev && prev.t) || 'C', p: b.Publico ? 1 : 0,
+    r: prev ? prev.r : '', f: s(b.Fir), la: b.Latitud, lo: b.Longitud, e: prev && prev.et === et && prev.e != null ? prev.e : ftOf(et), et,
+    h: s(b.HorasOperacion), m: b.Met ? 1 : 0, s: b.ServicioAts ? 1 : 0, q: s(b.Frecuencia), qd: s(b.FrecuenciaDistintivo), qo: s(b.FrecuenciaObservacion),
+    so: s(b.ServicioAtsObservacion), a: s(b.AipLinkNombre), u: s(b.AipLink), ad: fld('Adm(?:inistra(?:dor|dora|ci[oó]n)?)?'), us: fld('Uso'), o: obs, x: b.Cerrado ? 1 : 0
+  };
+  for (const k of Object.keys(a)) if (a[k] === '' || a[k] == null || (a[k] === 0 && k !== 'p')) delete a[k];
+  return a;
+}
+
+const IFIS = {
+  notam: null, errNotam: null, busy: {},
+  async post(path) {
+    const r = await NP.Http.request({
+      method: 'POST', url: IFIS_API + path, data: {}, connectTimeout: 20000, readTimeout: 60000,
+      headers: { 'User-Agent': IFIS_UA, 'Content-Type': 'application/json', Accept: 'application/json' }
+    });
+    if (r.status < 200 || r.status >= 300) throw new Error('HTTP ' + r.status);
+    const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    if (!Array.isArray(d)) throw new Error('Respuesta inesperada del IFIS');
+    return d;
+  },
+  async actualizarNotam() {
+    if (this.busy.notam) return this.busy.notam;
+    return (this.busy.notam = (async () => {
+      try {
+        const j = await this.post('notam');
+        const items = j.filter(n => n && n.CasillaA && String(n.Tipo).toUpperCase() !== 'C')
+          .map(n => ({ s: n.Serie, a: String(n.CasillaA).trim(), b: n.CasillaB, c: n.CasillaC, d: n.CasillaD || '', e: n.Texto || n.CasillaE || '' }));
+        this.notam = { at: Date.now(), items }; this.errNotam = null;
+        try { localStorage.setItem(NOTAM_KEY, JSON.stringify(this.notam)); } catch (e) { }
+        if ($('#v-ad').classList.contains('active')) renderAdList();
+      } catch (e) { this.errNotam = e; }
+      finally { this.busy.notam = null; }
+    })());
+  },
+  async actualizarAd(forzar) {
+    let c = null; try { c = JSON.parse(localStorage.getItem(AD_KEY)); } catch (e) { }
+    if (!forzar && c && Date.now() - c.at < AD_CADA) return;
+    if (this.busy.ad) return; this.busy.ad = true;
+    try {
+      const j = await this.post('aerodrome');
+      const list = j.filter(b => b && b.DesignadorOaci && b.Estado !== 0).map(b => apiToAd(b, ADX[String(b.DesignadorOaci).trim()]));
+      if (list.length < 100 || list.some(a => !/^[A-Z0-9]{4}$/.test(a.i))) throw new Error('Lista de aeródromos incompleta');
+      const fecha = new Date().toISOString().slice(0, 10);
+      try { localStorage.setItem(AD_KEY, JSON.stringify({ at: Date.now(), fecha, list })); } catch (e) { }
+      /* actualizar en la sesión: mismos objetos (las rutas y la ficha los referencian) y los nuevos al final */
+      list.forEach(n => {
+        const o = ADX[n.i];
+        if (o) { Object.keys(o).forEach(k => { if (!(k in n)) delete o[k]; }); Object.assign(o, n); }
+        else { AD.push(n); ADX[n.i] = n; }
+      });
+      window.AD_FECHA = fecha;
+      MAP.drawAds(); if ($('#v-ad').classList.contains('active')) renderAdList();
+    } catch (e) { }
+    finally { this.busy.ad = false; }
+  },
+  de(icao) { return this.notam ? this.notam.items.filter(n => n.a.split(/[\s,]+/).includes(icao)) : null; },
+  alVolverConexion() {
+    if (!this.notam || Date.now() - this.notam.at > NOTAM_CADA) this.actualizarNotam();
+    this.actualizarAd();
+  },
+  iniciar() {
+    try { this.notam = JSON.parse(localStorage.getItem(NOTAM_KEY)); } catch (e) { }
+    this.actualizarNotam(); this.actualizarAd();
+    setInterval(() => { if (document.visibilityState === 'visible') this.actualizarNotam(); }, NOTAM_CADA);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (!this.notam || Date.now() - this.notam.at > NOTAM_CADA)) this.actualizarNotam();
+    });
+  }
+};
+function notamLabel(icao) { const l = IFIS.de(icao); return l ? `NOTAM (${l.length})` : 'NOTAM'; }
+function showNotam(icao) {
+  const a = ADX[icao], d = IFIS.notam, lst = IFIS.de(icao), ahora = Date.now();
+  const estado = d
+    ? `<p class="muted">IFIS (DGAC) · actualizado ${fmtAt(d.at)}${IFIS.errNotam ? ' · <b>sin conexión</b>: se muestran los últimos datos guardados' : ''}${IFIS.busy.notam ? ' · actualizando…' : ''}</p>`
+    : `<div class="alert warn">${IFIS.busy.notam ? 'Descargando NOTAM del IFIS…' : 'Aún no hay NOTAM descargados' + (IFIS.errNotam ? ' (sin conexión con el IFIS)' : '') + '.'}</div>`;
+  const items = lst == null ? '' : lst.length ? lst.map(n => {
+    const ini = notamDesde(n.b), fut = ini && ini > ahora;
+    return `<div class="wx"><div class="wx-head"><b>${esc(n.s)}${fut ? ' <span class="tag">FUTURO</span>' : ''}</b></div>
+      <div class="muted" style="font-size:12.5px">Desde ${esc(notamFecha(n.b))} · hasta ${esc(notamFecha(n.c))}${n.d ? '<br>Horario: ' + esc(n.d) : ''}</div>
+      <pre class="raw">${esc(n.e)}</pre></div>`;
+  }).join('') : '<p class="muted">Sin NOTAM vigentes para este aeródromo en el IFIS.</p>';
+  const body = openModal(`NOTAM · ${icao}${a ? ' · ' + a.n : ''}`, `${estado}${items}
+    <div class="btn-grid" style="margin-top:12px">
+      <button class="btn" data-n="upd" type="button">Actualizar</button>
+      <a class="btn" href="${notamUrl(icao)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Abrir en IFIS</a>
+    </div>
+    <p class="note">Fuente: IFIS – DGAC (aipchile.dgac.gob.cl). Verifica siempre en el briefing oficial antes de volar.</p>`);
+  body.onclick = async e => {
+    if (!e.target.closest('[data-n="upd"]')) return;
+    toast('Consultando NOTAM en el IFIS…'); await IFIS.actualizarNotam();
+    if (IFIS.errNotam) toast('No se pudo consultar el IFIS'); showNotam(icao);
+  };
+}
+
 /* ------------------------------------------------------------------ información, instalación, SW */
 /* Tema claro / oscuro (se recuerda en el dispositivo) */
 function applyTheme(t) {
@@ -1452,6 +1688,10 @@ function applyTheme(t) {
   if (light) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = light ? '#dfe6ef' : '#0b1320';
   const b = $('#btn-theme'); if (b) b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
+  if (NATIVO) {   // barra de estado de Android con el color del tema (DARK = íconos claros sobre fondo oscuro)
+    NP.Bar.setStyle({ style: light ? 'LIGHT' : 'DARK' }).catch(() => { });
+    NP.Bar.setBackgroundColor({ color: light ? '#dfe6ef' : '#0b1320' }).catch(() => { });
+  }
 }
 applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 $('#btn-theme').onclick = () => {
@@ -1460,17 +1700,24 @@ $('#btn-theme').onclick = () => {
 };
 $('#btn-info').onclick = () => {
   openModal('Acerca de VFR Chile', `<p>Herramienta de apoyo para planificar vuelos VFR en Chile.</p>
-    <div class="kv"><span>Aeródromos</span><b>${AD.length} registros del IFIS / AIP Chile (DGAC), extraídos el ${esc(window.AD_FECHA || '')}</b>
+    <div class="kv"><span>Aeródromos</span><b>${AD.length} registros del IFIS / AIP Chile (DGAC), ${NATIVO ? 'actualizados' : 'extraídos'} el ${esc(window.AD_FECHA || '')}</b>
+    ${NATIVO ? `<span>NOTAM</span><b>IFIS (DGAC), cada 10 min${IFIS.notam ? ' · último ' + fmtAt(IFIS.notam.at) : ''}</b>` : ''}
     <span>METAR / TAF</span><b>Dirección Meteorológica de Chile (meteochile.gob.cl)</b><span>Pronóstico</span><b>Open-Meteo</b><span>Mapas</span><b>OpenStreetMap, OpenTopoMap</b></div>
     <div class="alert warn">No es una fuente oficial ni reemplaza el AIP vigente, los NOTAM, el briefing meteorológico de la DGAC, las cartas aeronáuticas ni los instrumentos de la aeronave. El piloto al mando es responsable de verificar toda la información antes y durante el vuelo.</div>
     <h3>Consejos</h3><ul class="muted"><li>Abre el mapa de tu zona con conexión antes de volar para que quede disponible sin internet.</li><li>Mantén presionado el mapa para crear puntos de ruta propios.</li><li>"Simular" recorre tu ruta a 10× para practicar sin moverte.</li></ul>
     <button id="reset-all" class="btn danger small" type="button">Borrar todos los datos guardados</button>`);
-  $('#reset-all').onclick = () => { if (confirm('Se borrarán planes, aeronave y preferencias.')) { localStorage.removeItem(LS); localStorage.removeItem('vfrchile.wx'); location.reload(); } };
+  $('#reset-all').onclick = async () => {
+    if (!confirm('Se borrarán planes, aeronave y preferencias.')) return;
+    localStorage.removeItem(LS); localStorage.removeItem('vfrchile.wx');
+    if (NATIVO) { localStorage.removeItem(NOTAM_KEY); localStorage.removeItem(AD_KEY); await TILES.clear(); }
+    location.reload();
+  };
 };
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('#btn-install').classList.remove('hidden'); });
 $('#btn-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#btn-install').classList.add('hidden'); };
-if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+/* Service worker solo en la web: en Android la app ya está en el dispositivo y las teselas se guardan con TILES */
+if (!NATIVO && 'serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
 
 function firstRun() {
   if (S.ok) return;
@@ -1483,5 +1730,6 @@ function firstRun() {
 /* ------------------------------------------------------------------ inicio */
 fillForm(); renderPickers(); renderWps(); renderNavlog(); renderSaved(); renderExamples(); renderWxChips(); renderAdList();
 MAP.init(); renderNav(); firstRun();
+if (NATIVO) IFIS.iniciar();
 { const v = { '#plan': 'v-plan', '#meteo': 'v-meteo', '#vuelo': 'v-vuelo', '#aerodromos': 'v-ad' }[location.hash]; if (v) showView(v); }
 setInterval(() => { renderWxChips(); if (NAV.on && $('#v-vuelo').classList.contains('active')) renderNav(); }, 30000);

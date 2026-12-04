@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VFR Chile</string>
+    <string name="title_activity_main">VFR Chile</string>
+    <string name="package_name">cl.vfrchile.app</string>
+    <string name="custom_url_scheme">cl.vfrchile.app</string>
+    <!-- Notificación del servicio de GPS (plugin background-geolocation) -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Registro de vuelo</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_tracking</string>
+    <string name="capacitor_background_geolocation_notification_color">#f5b301</string>
+</resources>

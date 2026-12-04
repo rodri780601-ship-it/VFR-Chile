@@ -24,6 +24,53 @@ La app necesita HTTPS para el GPS, la instalación y el modo sin conexión; GitH
 2. Revisa el informe (manifiesto, service worker e íconos ya están incluidos).
 3. Elige **Android** (Google Play / APK) o **iOS** y descarga el paquete.
 
+## Versión Android
+
+Además de la web, el repositorio incluye una app Android nativa hecha con [Capacitor](https://capacitorjs.com). Usa el mismo código (`index.html`, `css/`, `js/`, `data/`). La web de GitHub Pages no cambia: el código nativo solo se activa dentro de la app (`NATIVO` en `js/app.js`).
+
+Diferencias en la app Android:
+
+- **NOTAM en la app.** Los NOTAM vigentes se descargan del IFIS (`POST https://aipchile.dgac.gob.cl/api/notam`) al abrir la app y cada 10 minutos mientras está a la vista. La ficha y el mapa muestran «NOTAM (n)» con la hora de la última actualización. En la web el botón sigue abriendo la consulta del IFIS, porque esa API no permite CORS.
+- **Aeródromos actualizados.** La lista se actualiza una vez al día desde `POST https://aipchile.dgac.gob.cl/api/aerodrome` y queda guardada en el teléfono.
+- **GPS en segundo plano.** Durante la navegación, el GPS sigue registrando con la pantalla apagada o con otra app delante. Para eso muestra la notificación «VFR Chile registrando el vuelo». No usa el permiso de ubicación en segundo plano.
+- **Pantalla encendida, GPX y briefing.** La pantalla se mantiene encendida con keep-awake. El GPX y el briefing se comparten con el menú Compartir de Android.
+- **Mapa sin conexión.** Las teselas vistas, hasta 3000, se guardan en el teléfono. En Android no se usa el service worker.
+- **Librerías locales.** Leaflet se incluye en la app (`www/vendor/`), así que no depende de unpkg.
+
+### Requisitos
+
+- Node.js 20 o superior y npm.
+- [Android Studio](https://developer.android.com/studio) reciente, con su JDK 21 incluido y el Android SDK (API 36).
+
+### Comandos
+
+```bash
+npm install          # dependencias (Capacitor, plugins, Leaflet)
+npm run android      # copia la web a www/, sincroniza el proyecto android/ y abre Android Studio
+npm run sync         # solo copia y sincroniza (después de cambiar js/, css/, data/ o index.html)
+npm run assets       # regenera íconos y splash desde assets/logo.png (copia de icons/icon-512.png)
+```
+
+`npm run build:web` (lo llaman `sync` y `android`) copia `index.html`, `manifest.webmanifest`, `css/`, `js/`, `data/` e `icons/` a `www/`. También copia Leaflet y el runtime de Capacitor a `www/vendor/`. `www/` no se sube al repositorio.
+
+Los datos de `data/espacio-aereo.js` y `data/pistas.js` llegan a la app Android cuando se vuelve a compilar con `npm run sync`. El workflow diario solo actualiza la web.
+
+### Probar en un teléfono
+
+1. Activa las **opciones de desarrollador** y la **depuración USB** en el teléfono, y conéctalo.
+2. Ejecuta `npm run android`. En Android Studio elige el dispositivo y presiona **Run ▶**.
+
+### Generar el APK / AAB firmado
+
+1. En Android Studio: **Build → Generate Signed App Bundle or APK…**
+2. Elige **Android App Bundle** (para Google Play) o **APK** (para instalar directo).
+3. En **Key store path**, usa **Create new…** la primera vez. Guarda el keystore **fuera de esta carpeta**, por ejemplo en `Documentos/llaves/vfr-chile.jks`. Anota las contraseñas y el alias.
+4. Elige la variante **release** y presiona **Create**. El archivo queda en `android/app/release/`.
+
+Respalda el keystore y sus contraseñas en un lugar seguro: sin ellos no podrás publicar actualizaciones de la app en Google Play. **Nunca lo subas al repositorio.** El `.gitignore` excluye `*.jks`, `*.keystore` y `keystore.properties` como protección adicional.
+
+Para cada versión nueva, sube `versionCode` y `versionName` en `android/app/build.gradle`.
+
 ## Estructura
 
 ```
@@ -34,6 +81,11 @@ data/aerodromos.js      Base de aeródromos (AIP Chile, 06-11-2026)
 sw.js                   Service worker (sin conexión y caché de mapas)
 manifest.webmanifest    Manifiesto PWA
 icons/, screenshots/    Íconos y capturas para la tienda
+package.json            Scripts y dependencias de la versión Android
+capacitor.config.json   Configuración de Capacitor (appId cl.vfrchile.app)
+tools/build-web.mjs     Copia la web a www/ para la app Android
+assets/logo.png         Origen de íconos y splash de Android
+android/                Proyecto Android Studio (generado por Capacitor)
 ```
 
 ## Actualizar los aeródromos

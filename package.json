@@ -1,0 +1,29 @@
+{
+  "name": "vfr-chile",
+  "version": "1.8.0",
+  "private": true,
+  "description": "VFR Chile: planificador de vuelo VFR (web en GitHub Pages y app Android con Capacitor)",
+  "scripts": {
+    "build:web": "node tools/build-web.mjs",
+    "sync": "npm run build:web && npx cap sync android",
+    "android": "npm run build:web && npx cap sync android && npx cap open android",
+    "assets": "capacitor-assets generate --android --iconBackgroundColor \"#0b1320\" --iconBackgroundColorDark \"#0b1320\" --splashBackgroundColor \"#0b1320\" --splashBackgroundColorDark \"#0b1320\""
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^1.3.2",
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/geolocation": "^8.2.6",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/network": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/status-bar": "^8.0.4",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}

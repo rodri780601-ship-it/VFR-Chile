@@ -1,0 +1,16 @@
+{
+  "appId": "cl.vfrchile.app",
+  "appName": "VFR Chile",
+  "webDir": "www",
+  "backgroundColor": "#0b1320",
+  "android": {
+    "backgroundColor": "#0b1320",
+    "useLegacyBridge": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "SystemBars": { "insetsHandling": "css", "style": "DARK", "initialViewportFitValueHint": "cover" },
+    "StatusBar": { "backgroundColor": "#0b1320", "style": "DARK" },
+    "SplashScreen": { "backgroundColor": "#0b1320" }
+  }
+}
