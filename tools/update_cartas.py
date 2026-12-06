@@ -70,54 +70,77 @@ def descargar(url):
 # ---------------------------------------------------------------- geometría de la página
 
 def marco(page):
-    """Rectángulo del mapa: entre los trazos rectangulares grandes, el que tiene más marcas de coordenadas
-    en sus bordes (así se descartan el borde de la hoja y el recuadro que incluye el cajetín)."""
+    """Rectángulo del mapa. Los bordes candidatos son los lados de los recuadros grandes y las líneas oscuras
+    largas (el mapa a veces termina en una línea que lo separa del cuadro de información). Se elige la
+    combinación con marcas de coordenadas en más lados y, a igualdad, con más marcas; así se descartan el
+    borde de la hoja, el cajetín y la barra de escala."""
     W, H = page.rect.width, page.rect.height
-    cands = []
+    rects = []
     for d in page.get_drawings():
         r = d["rect"]
         if r.width < 0.4 * W or r.height < 0.3 * H or (r.width > 0.97 * W and r.height > 0.97 * H):
             continue
-        if not any(abs(r.x0 - c.x0) < 1 and abs(r.y0 - c.y0) < 1 and abs(r.x1 - c.x1) < 1 and abs(r.y1 - c.y1) < 1 for c in cands):
-            cands.append(r)
-    if not cands:
+        rects.append(r)
+    if not rects:
         return None
-    puntaje = lambda r: (sum(len(v) for v in marcas(page, r).values()), -r.width * r.height)
-    fr = max(cands, key=puntaje)
-    # Si el mapa y el cuadro de información comparten el recuadro, una línea horizontal que cruza todo el
-    # ancho los separa: el mapa termina ahí (así el recorte deja fuera la leyenda y las notas).
-    cortes = []
+    ext = max(rects, key=lambda r: r.width * r.height)
+    xs, ys = set(), set()
+    for r in rects:
+        xs |= {round(r.x0, 1), round(r.x1, 1)}; ys |= {round(r.y0, 1), round(r.y1, 1)}
     for d in page.get_drawings():
         if not oscuro(d.get("color")):
             continue
         for it in d["items"]:
-            if it[0] == "l" and abs(it[1].y - it[2].y) < 0.6 and abs(it[2].x - it[1].x) > 0.95 * fr.width \
-                    and fr.y0 + 0.5 * fr.height < it[1].y < fr.y1 - 5:
-                cortes.append(it[1].y)
-    if cortes:
-        rec = pymupdf.Rect(fr.x0, fr.y0, fr.x1, min(cortes))
-        if sum(len(v) for v in marcas(page, rec).values()) >= sum(len(v) for v in marcas(page, fr).values()) - 1:
-            return rec
-    return fr
+            if it[0] != "l":
+                continue
+            a, b = it[1], it[2]
+            if abs(a.y - b.y) < 0.6 and abs(b.x - a.x) > 0.4 * ext.width and ext.y0 - 1 <= a.y <= ext.y1 + 1:
+                ys.add(round(a.y, 1))
+            if abs(a.x - b.x) < 0.6 and abs(b.y - a.y) > 0.3 * ext.height and ext.x0 - 1 <= a.x <= ext.x1 + 1:
+                xs.add(round(a.x, 1))
+    xs, ys = sorted(xs), sorted(ys)
+    mejor = None
+    for x0 in xs:
+        for x1 in xs:
+            if x1 - x0 < 0.4 * W:
+                continue
+            for y0 in ys:
+                for y1 in ys:
+                    if y1 - y0 < 0.3 * H:
+                        continue
+                    r = pymupdf.Rect(x0, y0, x1, y1)
+                    mk = marcas(page, r)
+                    p = (sum(1 for v in mk.values() if v), sum(len(v) for v in mk.values()), -r.width * r.height)
+                    if mejor is None or p > mejor[0]:
+                        mejor = (p, r)
+    return mejor[1] if mejor else ext
 
 
 def oscuro(color):
     return color is not None and len(color) >= 3 and max(color[:3]) < 0.45
 
 
+def segmentos_cortos(page):
+    """Trazos oscuros de 3 a 12 pt de la página (candidatos a marca); se calculan una vez por objeto página."""
+    segs = getattr(page, "_vfr_segs", None)
+    if segs is None:
+        segs = []
+        for d in page.get_drawings():
+            if not oscuro(d.get("color")) or (d.get("width") or 0) < 0.3:
+                continue
+            for it in d["items"]:
+                if it[0] == "l" and 3.0 <= math.hypot(it[2].x - it[1].x, it[2].y - it[1].y) <= 12.0:
+                    segs.append((it[1], it[2]))
+        page._vfr_segs = segs
+    return segs
+
+
 def marcas(page, fr, tol=1.6):
     """Marcas de coordenadas: trazos oscuros cortos, casi perpendiculares al borde, que parten del marco hacia adentro."""
     out = {"L": [], "R": [], "T": [], "B": []}
-    for d in page.get_drawings():
-        if not oscuro(d.get("color")) or (d.get("width") or 0) < 0.3:
-            continue
-        for it in d["items"]:
-            if it[0] != "l":
-                continue
-            a, b = it[1], it[2]
+    for a, b in segmentos_cortos(page):
+        if True:
             L = math.hypot(b.x - a.x, b.y - a.y)
-            if not 3.0 <= L <= 12.0:
-                continue
             for P, Q in ((a, b), (b, a)):
                 lado = None
                 if abs(P.x - fr.x0) < tol and fr.y0 - 1 < P.y < fr.y1 + 1 and Q.x > P.x and abs(Q.y - P.y) < 0.27 * L:
@@ -285,6 +308,8 @@ def georreferenciar(page, fr, manual=None, ref=None):
         return {"modelo": mod, "n": len(pts), "error_m": sum(res) / len(res), "fuente": "manual", "detalle": []}
 
     mk = marcas(page, fr)
+    if sum(len(v) for v in mk.values()) < 2:
+        return {"error": "la carta no tiene marcas de coordenadas en el borde (sin grilla): solo con puntos manuales", "detalle": []}
     rs = rotulos(page, fr, mk)
     eq_lon, eq_lat, detalle = [], [], []
     for eje, lados in (("lat", "LR"), ("lon", "TB")):
@@ -327,7 +352,8 @@ def georreferenciar(page, fr, manual=None, ref=None):
     (lo_a, la_a), (lo_b, la_b), (lo_c, la_c) = mod.lonlat(fr.x0, fr.y0), mod.lonlat(fr.x1, fr.y0), mod.lonlat(fr.x0, fr.y1)
     ex = distancia_m(lo_a, la_a, lo_b, la_b) / fr.width
     ey = distancia_m(lo_a, la_a, lo_c, la_c) / fr.height
-    if not 0.97 < ex / ey < 1.03:
+    # 5 %: un rótulo mal leído en un intervalo de 5' cambia la escala un 20 % o más
+    if not 0.95 < ex / ey < 1.05:
         return {"error": f"escalas distintas en x e y ({ex:.1f} y {ey:.1f} m/pt): algún rótulo mal leído", "detalle": detalle}
     return {"modelo": mod, "n": len(eq_lon) + len(eq_lat), "error_m": sum(res) / len(res), "error_max_m": max(res),
             "fuente": "automática", "orden": orden, "detalle": detalle, "escala_m_pt": (ex + ey) / 2}
@@ -479,6 +505,7 @@ def main():
     manifest = json.loads(man_path.read_text(encoding="utf-8")) if man_path.exists() else {}
     previas = {c["id"]: c for c in json.loads((out / "cartas.json").read_text(encoding="utf-8"))["cartas"]} if (out / "cartas.json").exists() else {}
     manual = json.loads((ROOT / "tools" / "cartas_gcp.json").read_text(encoding="utf-8")) if (ROOT / "tools" / "cartas_gcp.json").exists() else {}
+    error_manual = manual.get("_error_m", {})   # residuo de las marcas leídas a mano (los puntos son una grilla ajustada)
     manual = {k: v for k, v in manual.items() if not k.startswith("_")}
     ads = aerodromos()
     solo = set(a.solo.split(",")) if a.solo else None
@@ -526,6 +553,8 @@ def main():
             if "error" in g:
                 r = {"id": cid, "estado": "revisión manual", "motivo": g["error"], "pagina": i + 1}
                 reporte.append(r); rechazadas.append(r); continue
+            if g["fuente"] == "manual" and cid in error_manual:
+                g["error_m"] = max(g["error_m"], float(error_manual[cid]))
             item = {"id": cid, "tipo": c["tipo"], "nombre": "", "fecha": fecha, "amdt": amdt, "url_pdf": c["url"], "pagina": i + 1,
                     "error_m": round(g["error_m"], 1), "puntos": g["n"], "fuente_gcp": g["fuente"]}
             motivo = None
@@ -603,7 +632,7 @@ def escribir_reporte(reporte, out):
     for r in pub:
         L.append(f"| {r['id']} | {r['estado']} | {r.get('error_m', '')} | {r.get('arp_m') if r.get('arp_m') is not None else 'no detectada'} | {r.get('puntos', '')} |")
     if rev:
-        L += ["", "## Necesitan puntos manuales (tools/cartas_gcp.json)", "", "| Carta | Motivo |", "|---|---|"]
+        L += ["", "## No publicadas: necesitan revisión o puntos manuales (tools/cartas_gcp.json)", "", "| Carta | Motivo |", "|---|---|"]
         L += [f"| {r['id']} | {r.get('motivo', '')} |" for r in rev]
     if otras:
         L += ["", "## Sin carta (solo texto)", ""] + [f"- {r['id']}: {r.get('motivo', '')}" for r in otras]
