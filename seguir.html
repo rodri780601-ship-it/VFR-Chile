@@ -100,7 +100,7 @@
   'use strict';
   /* Visor público del seguimiento en vivo de VFR Chile. Sin analítica ni cookies.
      TRACK_API debe ser la misma URL del Worker que en js/app.js (sin "/" final). */
-  const TRACK_API = '';
+  const TRACK_API = 'https://vfr-chile-track.vfrchile.workers.dev';
   const CADA = 10e3, CADA_OCULTO = 60e3, SIN_SENAL = 120e3;
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

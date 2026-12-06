@@ -1491,7 +1491,7 @@ $('#nav-gpx').onclick = () => {
    Envía la posición a un Worker de Cloudflare (carpeta worker/) para que otros sigan el vuelo en seguir.html.
    Sin TRACK_API, o si el servidor no responde, la app funciona igual y el botón lo explica.
    No usa temporizadores: cada posición del GPS decide si toca enviar (registrarPosicion). */
-const TRACK_API = ''; /* URL del Worker publicado, sin "/" final; p. ej. 'https://vfr-chile-track.TU-SUBDOMINIO.workers.dev' */
+const TRACK_API = 'https://vfr-chile-track.vfrchile.workers.dev'; /* URL del Worker publicado, sin "/" final; p. ej. 'https://vfr-chile-track.TU-SUBDOMINIO.workers.dev' */
 const TRACK_VISOR = 'https://rodri780601-ship-it.github.io/VFR-Chile/seguir.html#';
 const TRK_KEY = 'vfrchile.track', TRK_COLA_MAX = 5000, TRK_LOTE = 200;
 const hhmmZ = d => String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
