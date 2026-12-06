@@ -42,6 +42,22 @@ Todas las respuestas son JSON con `Cache-Control: no-store`. Los errores tienen 
 - **Errores genéricos.** Un `id` inexistente, expirado o mal formado y un token incorrecto responden igual: `404 no_encontrado`. Así no se puede averiguar qué sesiones existen.
 - **CORS.** Solo para `https://rodri780601-ship-it.github.io`, `https://localhost`, `capacitor://localhost`, `http://localhost:<puerto>` y `http://127.0.0.1:<puerto>`. curl y las apps nativas no envían `Origin`, así que no les afecta.
 
+## NOTAM y aeródromos del IFIS (`/ifis`)
+
+La API del IFIS de la DGAC (`https://aipchile.dgac.gob.cl/api/notam` y `/api/aerodrome`) no envía cabeceras CORS, así que la app web no puede consultarla directo. El Worker la consulta por ella. La app Android sigue consultando el IFIS directo con CapacitorHttp.
+
+| Método y ruta | Respuesta |
+|---|---|
+| `GET /ifis/notam` | `200` con la lista de NOTAM vigentes (campos `Serie`, `Tipo`, `CasillaA`–`CasillaD` y `Texto`, o `CasillaE` si no hay `Texto`) |
+| `GET /ifis/aerodrome` | `200` con la lista de aeródromos (los campos que usa `apiToAd()` en `js/app.js`) |
+
+- **Caché.** La Cache API no guarda nada en `*.workers.dev`, por eso la caché vive en un Durable Object `CacheIfis`, uno por recurso. El IFIS recibe como máximo una consulta cada **5 minutos** para NOTAM y cada **6 horas** para aeródromos, sin importar cuántos usuarios haya. Las consultas simultáneas comparten la misma petición en curso.
+- **Si el IFIS falla** o tarda más de 10 s, se entrega la última copia buena (hasta 24 h) con la cabecera `X-Datos-Desactualizados: 1`, y no se reintenta durante 1 minuto. Sin copia, responde `502 {"error": "ifis_no_disponible", …}`.
+- **Cabeceras.** `X-Actualizado` trae la hora (ISO 8601, UTC) en que el Worker obtuvo los datos del IFIS. `Access-Control-Expose-Headers` permite leer ambas desde la web.
+- **Solo `GET` y `OPTIONS`**, con el mismo CORS restringido de `/track`. No es un proxy abierto: solo consulta esas dos direcciones fijas del IFIS.
+- **User-Agent** hacia el IFIS: `VFR-Chile/1.0 (+https://rodri780601-ship-it.github.io/VFR-Chile/)`.
+- **Consumo.** Cada consulta a `/ifis/*` es una solicitud al Worker y otra al Durable Object. Renovar la copia escribe 1 fila: como máximo unas 300 filas al día por los NOTAM.
+
 ## Límites del plan gratuito de Cloudflare
 
 Consultados en la documentación de Cloudflare (Workers y Durable Objects: *Pricing* y *Limits*) en diciembre de 2026. Revísalos antes de publicar, porque pueden cambiar.
@@ -125,6 +141,6 @@ npx wrangler deploy
 
 - La primera vez, Cloudflare te pide elegir un subdominio `workers.dev`. La URL queda así: `https://vfr-chile-track.<tu-subdominio>.workers.dev`.
 - Pon esa URL, sin `/` al final, en `TRACK_API` de `js/app.js` y en `seguir.html`.
-- Para revisar el servicio publicado: `curl -s https://vfr-chile-track.<tu-subdominio>.workers.dev/track/zzzzzzzzzzzz` debe responder `404 no_encontrado`.
-- Cada cambio en `src/index.js` o en `wrangler.toml` se publica con `npx wrangler deploy`. **No borres ni cambies la migración `v1`**: si en el futuro hay que cambiar las clases de los Durable Objects, agrega una migración nueva (`v2`).
+- Para revisar el servicio publicado: `curl -s https://vfr-chile-track.<tu-subdominio>.workers.dev/track/zzzzzzzzzzzz` debe responder `404 no_encontrado`, y `curl -s -D - -o /dev/null https://vfr-chile-track.<tu-subdominio>.workers.dev/ifis/notam` debe responder `200` con la cabecera `X-Actualizado`.
+- Cada cambio en `src/index.js` o en `wrangler.toml` se publica con `npx wrangler deploy`. **No borres ni cambies las migraciones `v1` y `v2`**: si en el futuro hay que cambiar las clases de los Durable Objects, agrega una migración nueva (`v3`).
 - Para ver errores en vivo: `npx wrangler tail`. Muestra los registros solo mientras está abierto; no los guarda.

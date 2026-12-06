@@ -19,10 +19,19 @@ class_name = "Sesion"
 name = "LIMITADOR"
 class_name = "Limitador"
 
+# Caché de la API del IFIS (DGAC) para /ifis/notam y /ifis/aerodrome (la Cache API no funciona en workers.dev)
+[[durable_objects.bindings]]
+name = "CACHE_IFIS"
+class_name = "CacheIfis"
+
 # Plan gratuito: solo Durable Objects con SQLite
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Sesion", "Limitador"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["CacheIfis"]
 
 # Sin registros persistentes de solicitudes (no guardar IP ni contenido)
 [observability]

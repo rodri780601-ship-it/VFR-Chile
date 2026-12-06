@@ -13,14 +13,14 @@ const NP = NATIVO ? {
   Net: CAP('Network'), Bar: CAP('StatusBar'), Notif: CAP('LocalNotifications'),
   Http: (window.capacitorExports && window.capacitorExports.CapacitorHttp) || CAP('CapacitorHttp')
 } : {};
-/* Aeródromos actualizados desde la API del IFIS (solo nativo): reemplazan a data/aerodromos.js si hay copia guardada */
+/* Aeródromos actualizados desde la API del IFIS (Android: directo; web: a través del Worker /ifis/aerodrome).
+   Si hay copia guardada reemplaza a data/aerodromos.js, que sigue siendo el respaldo. */
 const AD_KEY = 'vfrchile.ad';
-if (NATIVO) {
-  try {
-    const c = JSON.parse(localStorage.getItem(AD_KEY));
-    if (c && Array.isArray(c.list) && c.list.length > 100) { window.AERODROMOS = c.list; window.AD_FECHA = c.fecha; }
-  } catch (e) { }
-}
+let AD_IFIS = false;
+try {
+  const c = JSON.parse(localStorage.getItem(AD_KEY));
+  if (c && Array.isArray(c.list) && c.list.length > 100) { window.AERODROMOS = c.list; window.AD_FECHA = c.fecha; AD_IFIS = true; }
+} catch (e) { }
 
 /* ------------------------------------------------------------------ utilidades */
 const $ = (s, r = document) => r.querySelector(s);
@@ -147,7 +147,7 @@ if (NATIVO) {
   NP.Net.getStatus().then(onNet).catch(() => { });
   NP.Net.addListener('networkStatusChange', onNet);
 } else {
-  const onNet = () => { const antes = enLinea; enLinea = navigator.onLine; updateNet(); if (enLinea && !antes) TRK.alVolverConexion(); };
+  const onNet = () => { const antes = enLinea; enLinea = navigator.onLine; updateNet(); if (enLinea && !antes) { IFIS.alVolverConexion(); TRK.alVolverConexion(); } };
   addEventListener('online', onNet); addEventListener('offline', onNet);
 }
 updateNet();
@@ -228,11 +228,11 @@ function showAd(icao) {
       <button class="btn" data-a="map" type="button">Ver en mapa</button>
       ${a.m ? '<button class="btn" data-a="wx" type="button">METAR / TAF</button>' : '<button class="btn" data-a="fc" type="button">Pronóstico</button>'}
       <button class="btn warn" data-a="direct" type="button">Directo a</button>
-      ${NATIVO ? `<button class="btn" data-a="notam" type="button">${esc(notamLabel(a.i))}</button>` : `<a class="btn" href="${notamUrl(a.i)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">NOTAM</a>`}
+      ${IFIS.usable() ? `<button class="btn" data-a="notam" type="button">${esc(notamLabel(a.i))}</button>` : `<a class="btn" href="${notamUrl(a.i)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">NOTAM (IFIS)</a>`}
       ${a.u ? `<a class="btn" href="${esc(a.u)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Ficha AIP (PDF)</a>` : ''}
       ${EA && EA.cartas && EA.cartas.vac[a.i] ? `<a class="btn" href="${esc(EA.cartas.vac[a.i])}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Carta visual VAC (PDF)</a>` : ''}
     </div>
-    <p class="note">${NATIVO ? 'Datos del IFIS (DGAC) al' : 'Datos AIP al'} ${esc(window.AD_FECHA || '')}. Revisa NOTAM y la publicación vigente antes de operar.</p>`);
+    <p class="note">${AD_IFIS ? 'Datos del IFIS (DGAC) al' : 'Datos AIP al'} ${esc(window.AD_FECHA || '')}. Revisa NOTAM y la publicación vigente antes de operar.${IFIS.usable() ? '' : ' Los NOTAM no se pudieron cargar en la app: el botón abre el IFIS.'}</p>`);
   body.onclick = e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const act = b.dataset.a; closeModal();
@@ -1109,7 +1109,7 @@ const MAP = {
       <div class="pbtns"><button data-pa="dep" data-p="${p}">Origen</button><button class="primary" data-pa="dest" data-p="${p}">Destino</button>
       <button data-pa="wp" data-p="${p}">+ Punto</button><button data-pa="info" data-p="${p}">Ficha</button>
       <button data-pa="alt" data-p="${p}">Alternativa</button><button data-pa="direct" data-p="${p}">Directo a</button>
-      ${NATIVO ? `<button data-pa="notam" data-p="${p}" style="grid-column:1/-1">${esc(notamLabel(a.i))}</button>` : `<a href="${notamUrl(a.i)}" target="_blank" rel="noopener">NOTAM</a>`}</div></div>`;
+      ${IFIS.usable() ? `<button data-pa="notam" data-p="${p}" style="grid-column:1/-1">${esc(notamLabel(a.i))}</button>` : `<a href="${notamUrl(a.i)}" target="_blank" rel="noopener">NOTAM (IFIS)</a>`}</div></div>`;
   },
   customPoint(ll) {
     const p = esc(JSON.stringify({ n: 'WP' + (S.plan.wps.filter(w => !w.i).length + 1), la: +ll.lat.toFixed(5), lo: +ll.lng.toFixed(5) }));
@@ -1336,7 +1336,7 @@ $('#ad-reg').innerHTML += REGIONES.map(r => `<option>${esc(r)}</option>`).join('
 ['ad-q', 'ad-type', 'ad-use', 'ad-reg', 'ad-near'].forEach(id => $('#' + id).addEventListener('input', () => { if (id === 'ad-near' && $('#ad-near').checked && !NAV.pos) { NAV.start(); toast('Activando GPS…'); } renderAdList(); }));
 function renderAdList() {
   const r = searchAd($('#ad-q').value, { type: $('#ad-type').value, use: $('#ad-use').value, reg: $('#ad-reg').value, near: $('#ad-near').checked, pos: NAV.pos });
-  $('#ad-count').textContent = `${r.length} de ${AD.length} aeródromos y helipuertos · ${NATIVO ? 'IFIS' : 'AIP'} al ${window.AD_FECHA || ''}${NATIVO && IFIS.notam ? ' · NOTAM ' + fmtAt(IFIS.notam.at) : ''}`;
+  $('#ad-count').textContent = `${r.length} de ${AD.length} aeródromos y helipuertos · ${AD_IFIS ? 'IFIS' : 'AIP'} al ${window.AD_FECHA || ''}${IFIS.notam ? ' · NOTAM ' + fmtAt(IFIS.notam.at) : ''}`;
   $('#ad-list').innerHTML = r.slice(0, 200).map(a => adItem(a)).join('') + (r.length > 200 ? '<p class="muted">Refina la búsqueda para ver más.</p>' : '');
 }
 $('#ad-list').onclick = e => { const it = e.target.closest('[data-icao]'); if (it) showAd(it.dataset.icao); };
@@ -1853,9 +1853,11 @@ function drawHsi(trk, brgT, dtkT) {
   if (dtkT != null) { k.style.display = ''; k.setAttribute('transform', `rotate(${dtkT - mv})`); } else k.style.display = 'none';
 }
 
-/* ------------------------------------------------------------------ NOTAM y aeródromos desde el IFIS (solo Android)
-   La API del IFIS (aipchile.dgac.gob.cl/api) no envía cabeceras CORS: desde la web no se puede consultar.
-   En la app nativa CapacitorHttp hace la petición desde Android, sin esa restricción.
+/* ------------------------------------------------------------------ NOTAM y aeródromos desde el IFIS
+   La API del IFIS (aipchile.dgac.gob.cl/api) no envía cabeceras CORS: el navegador no la puede consultar directo.
+   Android: CapacitorHttp hace la petición desde el teléfono, sin esa restricción.
+   Web: se pide al Worker (TRACK_API + /ifis/notam y /ifis/aerodrome), que la consulta como máximo una vez
+   cada 5 min (NOTAM) o 6 h (aeródromos) y, si el IFIS falla, entrega la última copia marcada como desactualizada.
    NOTAM: al abrir y cada 10 min con la app visible. Aeródromos: una vez al día. Todo queda guardado en el dispositivo. */
 const IFIS_API = 'https://aipchile.dgac.gob.cl/api/', IFIS_UA = 'VFR-Chile/1.0 (Android)';
 const NOTAM_KEY = 'vfrchile.notam', NOTAM_CADA = 10 * 60e3, AD_CADA = 24 * 3600e3;
@@ -1888,7 +1890,19 @@ function apiToAd(b, prev) {
 
 const IFIS = {
   notam: null, errNotam: null, busy: {},
+  /* true si se pueden mostrar NOTAM dentro de la app (si no, se enlaza al IFIS) */
+  usable() { return NATIVO || (!!TRACK_API && !(this.errNotam && !this.notam)); },
   async post(path) {
+    if (!NATIVO) {
+      const ac = new AbortController(), t = setTimeout(() => ac.abort(), 25000);
+      try {
+        const r = await fetch(TRACK_API + '/ifis/' + path, { signal: ac.signal, cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        if (!Array.isArray(d)) throw new Error('Respuesta inesperada del servidor');
+        return { d, at: Date.parse(r.headers.get('X-Actualizado') || '') || Date.now(), stale: r.headers.get('X-Datos-Desactualizados') === '1' };
+      } finally { clearTimeout(t); }
+    }
     const r = await NP.Http.request({
       method: 'POST', url: IFIS_API + path, data: {}, connectTimeout: 20000, readTimeout: 60000,
       headers: { 'User-Agent': IFIS_UA, 'Content-Type': 'application/json', Accept: 'application/json' }
@@ -1896,16 +1910,16 @@ const IFIS = {
     if (r.status < 200 || r.status >= 300) throw new Error('HTTP ' + r.status);
     const d = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
     if (!Array.isArray(d)) throw new Error('Respuesta inesperada del IFIS');
-    return d;
+    return { d, at: Date.now(), stale: false };
   },
   async actualizarNotam() {
     if (this.busy.notam) return this.busy.notam;
     return (this.busy.notam = (async () => {
       try {
-        const j = await this.post('notam');
+        const { d: j, at, stale } = await this.post('notam');
         const items = j.filter(n => n && n.CasillaA && String(n.Tipo).toUpperCase() !== 'C')
           .map(n => ({ s: n.Serie, a: String(n.CasillaA).trim(), b: n.CasillaB, c: n.CasillaC, d: n.CasillaD || '', e: n.Texto || n.CasillaE || '' }));
-        this.notam = { at: Date.now(), items }; this.errNotam = null;
+        this.notam = { at, items, stale }; this.errNotam = null;
         try { localStorage.setItem(NOTAM_KEY, JSON.stringify(this.notam)); } catch (e) { }
         if ($('#v-ad').classList.contains('active')) renderAdList();
       } catch (e) { this.errNotam = e; }
@@ -1917,7 +1931,7 @@ const IFIS = {
     if (!forzar && c && Date.now() - c.at < AD_CADA) return;
     if (this.busy.ad) return; this.busy.ad = true;
     try {
-      const j = await this.post('aerodrome');
+      const { d: j } = await this.post('aerodrome');
       const list = j.filter(b => b && b.DesignadorOaci && b.Estado !== 0).map(b => apiToAd(b, ADX[String(b.DesignadorOaci).trim()]));
       if (list.length < 100 || list.some(a => !/^[A-Z0-9]{4}$/.test(a.i))) throw new Error('Lista de aeródromos incompleta');
       const fecha = new Date().toISOString().slice(0, 10);
@@ -1928,7 +1942,7 @@ const IFIS = {
         if (o) { Object.keys(o).forEach(k => { if (!(k in n)) delete o[k]; }); Object.assign(o, n); }
         else { AD.push(n); ADX[n.i] = n; }
       });
-      window.AD_FECHA = fecha;
+      window.AD_FECHA = fecha; AD_IFIS = true;
       MAP.drawAds(); if ($('#v-ad').classList.contains('active')) renderAdList();
     } catch (e) { }
     finally { this.busy.ad = false; }
@@ -1951,8 +1965,11 @@ function notamLabel(icao) { const l = IFIS.de(icao); return l ? `NOTAM (${l.leng
 function showNotam(icao) {
   const a = ADX[icao], d = IFIS.notam, lst = IFIS.de(icao), ahora = Date.now();
   const estado = d
-    ? `<p class="muted">IFIS (DGAC) · actualizado ${fmtAt(d.at)}${IFIS.errNotam ? ' · <b>sin conexión</b>: se muestran los últimos datos guardados' : ''}${IFIS.busy.notam ? ' · actualizando…' : ''}</p>`
-    : `<div class="alert warn">${IFIS.busy.notam ? 'Descargando NOTAM del IFIS…' : 'Aún no hay NOTAM descargados' + (IFIS.errNotam ? ' (sin conexión con el IFIS)' : '') + '.'}</div>`;
+    ? `<p class="muted">IFIS (DGAC)${NATIVO ? '' : ' vía servidor de VFR Chile'} · actualizado ${fmtAt(d.at)}${IFIS.errNotam ? ' · <b>sin conexión</b>: se muestran los últimos datos guardados' : ''}${IFIS.busy.notam ? ' · actualizando…' : ''}</p>
+       ${d.stale ? '<div class="alert warn">Datos desactualizados: el IFIS no responde y se muestra la última copia disponible. Confirma en el IFIS.</div>' : ''}`
+    : !NATIVO && IFIS.errNotam
+      ? `<div class="alert warn">No se pudieron obtener los NOTAM desde el servidor de VFR Chile. Consúltalos directamente en el IFIS.</div>`
+      : `<div class="alert warn">${IFIS.busy.notam ? 'Descargando NOTAM del IFIS…' : 'Aún no hay NOTAM descargados' + (IFIS.errNotam ? ' (sin conexión con el IFIS)' : '') + '.'}</div>`;
   const items = lst == null ? '' : lst.length ? lst.map(n => {
     const ini = notamDesde(n.b), fut = ini && ini > ahora;
     return `<div class="wx"><div class="wx-head"><b>${esc(n.s)}${fut ? ' <span class="tag">FUTURO</span>' : ''}</b></div>
@@ -1962,12 +1979,12 @@ function showNotam(icao) {
   const body = openModal(`NOTAM · ${icao}${a ? ' · ' + a.n : ''}`, `${estado}${items}
     <div class="btn-grid" style="margin-top:12px">
       <button class="btn" data-n="upd" type="button">Actualizar</button>
-      <a class="btn" href="${notamUrl(icao)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Abrir en IFIS</a>
+      <a class="btn" href="${notamUrl(icao)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Ver en IFIS</a>
     </div>
     <p class="note">Fuente: IFIS – DGAC (aipchile.dgac.gob.cl). Verifica siempre en el briefing oficial antes de volar.</p>`);
   body.onclick = async e => {
     if (!e.target.closest('[data-n="upd"]')) return;
-    toast('Consultando NOTAM en el IFIS…'); await IFIS.actualizarNotam();
+    toast('Consultando NOTAM…'); await IFIS.actualizarNotam();
     if (IFIS.errNotam) toast('No se pudo consultar el IFIS'); showNotam(icao);
   };
 }
@@ -2021,6 +2038,6 @@ function firstRun() {
 /* ------------------------------------------------------------------ inicio */
 fillForm(); renderPickers(); renderWps(); renderNavlog(); renderSaved(); renderExamples(); renderWxChips(); renderAdList();
 MAP.init(); renderNav(); firstRun();
-if (NATIVO) IFIS.iniciar();
+if (NATIVO || TRACK_API) IFIS.iniciar();
 { const v = { '#plan': 'v-plan', '#meteo': 'v-meteo', '#vuelo': 'v-vuelo', '#aerodromos': 'v-ad' }[location.hash]; if (v) showView(v); }
 setInterval(() => { renderWxChips(); if (NAV.on && $('#v-vuelo').classList.contains('active')) renderNav(); }, 30000);

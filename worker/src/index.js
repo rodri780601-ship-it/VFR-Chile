@@ -1,4 +1,6 @@
 /* VFR Chile · seguimiento en vivo (Cloudflare Worker + Durable Objects con SQLite).
+ * También entrega los NOTAM y aeródromos del IFIS (DGAC) a la app web en /ifis/notam y /ifis/aerodrome
+ * (ver «CacheIfis» más abajo).
  *
  * Cada vuelo compartido es un Durable Object «Sesion» con su propia base SQLite:
  *   meta  una fila con los datos de la sesión (JSON) y el SHA-256 del token
@@ -293,6 +295,105 @@ export class Limitador extends DurableObject {
   async alarm() { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
 }
 
+// ---------- Durable Object: caché de la API del IFIS (DGAC) ----------
+// La API del IFIS no envía cabeceras CORS, así que la app web la consulta a través de este Worker.
+// En *.workers.dev la Cache API no guarda nada; por eso la caché vive en un Durable Object por recurso
+// («ifis-notam», «ifis-aerodrome»): la DGAC recibe como máximo una consulta por intervalo, sin importar
+// cuántos usuarios haya, y las consultas simultáneas comparten la misma petición en curso.
+const IFIS_BASE = 'https://aipchile.dgac.gob.cl/api/';
+const IFIS_UA = 'VFR-Chile/1.0 (+https://rodri780601-ship-it.github.io/VFR-Chile/)';
+const IFIS_TIMEOUT = 10e3;            // más de 10 s esperando al IFIS = falla
+const IFIS_COPIA_MAX = 24 * H;        // la última copia buena se entrega hasta 24 h
+const IFIS = {
+  notam: {
+    ttl: 5 * 60e3,
+    // solo los campos que usa js/app.js (IFIS.actualizarNotam); Texto reemplaza a CasillaE si existe
+    reducir: l => l.filter(n => n && n.CasillaA).map(n => {
+      const o = { Serie: n.Serie, Tipo: n.Tipo, CasillaA: n.CasillaA, CasillaB: n.CasillaB, CasillaC: n.CasillaC, CasillaD: n.CasillaD };
+      if (n.Texto) o.Texto = n.Texto; else o.CasillaE = n.CasillaE;
+      for (const k in o) if (o[k] === null || o[k] === undefined || o[k] === '') delete o[k];
+      return o;
+    }),
+    minimo: 1,
+  },
+  aerodrome: {
+    ttl: 6 * H,
+    // campos que usa apiToAd() en js/app.js
+    reducir: l => l.filter(b => b && b.DesignadorOaci).map(b => {
+      const o = {};
+      for (const k of ['DesignadorOaci', 'DesignadorIata', 'Aerodromo', 'AerodromoTipoId', 'Publico', 'Fir', 'Latitud', 'Longitud',
+        'Elevacion', 'HorasOperacion', 'Met', 'ServicioAts', 'Frecuencia', 'FrecuenciaDistintivo', 'FrecuenciaObservacion',
+        'ServicioAtsObservacion', 'AipLinkNombre', 'AipLink', 'Observaciones', 'Cerrado', 'Estado']) if (b[k] !== null && b[k] !== undefined) o[k] = b[k];
+      return o;
+    }),
+    minimo: 100,
+  },
+};
+
+export class CacheIfis extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS copia (k INTEGER PRIMARY KEY CHECK (k = 1), at INTEGER NOT NULL, cuerpo TEXT NOT NULL)');
+    this.mem = this.sql.exec('SELECT at, cuerpo FROM copia WHERE k = 1').toArray()[0] || null;
+    this.enCurso = null;
+  }
+
+  async descargar(recurso) {
+    const conf = IFIS[recurso];
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), IFIS_TIMEOUT);
+    try {
+      const r = await fetch(IFIS_BASE + recurso, {
+        method: 'POST', body: '{}', signal: ac.signal,
+        headers: { 'User-Agent': IFIS_UA, 'Content-Type': 'application/json', Accept: 'application/json' },
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const datos = await r.json();
+      if (!Array.isArray(datos)) throw new Error('respuesta inesperada');
+      const lista = conf.reducir(datos);
+      if (lista.length < conf.minimo) throw new Error('lista incompleta');
+      const copia = { at: Date.now(), cuerpo: JSON.stringify(lista) };
+      this.sql.exec('INSERT OR REPLACE INTO copia (k, at, cuerpo) VALUES (1, ?, ?)', copia.at, copia.cuerpo);
+      this.mem = copia;
+      return copia;
+    } finally { clearTimeout(t); }
+  }
+
+  /** { cuerpo, at, desactualizado } o { error } si no hay copia utilizable. */
+  async obtener(recurso) {
+    const conf = IFIS[recurso];
+    if (!conf) return { error: 'recurso' };
+    const ahora = Date.now();
+    if (this.mem && ahora - this.mem.at < conf.ttl) return { cuerpo: this.mem.cuerpo, at: this.mem.at, desactualizado: false };
+    const copia = () => this.mem && ahora - this.mem.at < IFIS_COPIA_MAX ? { cuerpo: this.mem.cuerpo, at: this.mem.at, desactualizado: true } : { error: 'ifis' };
+    // tras una falla no se reintenta durante 1 minuto: se responde de inmediato con la copia (o el error)
+    if (this.pausaHasta && ahora < this.pausaHasta) return copia();
+    if (!this.enCurso) this.enCurso = this.descargar(recurso).finally(() => { this.enCurso = null; });
+    try {
+      const c = await this.enCurso;
+      this.pausaHasta = 0;
+      return { cuerpo: c.cuerpo, at: c.at, desactualizado: false };
+    } catch (e) {
+      console.error('ifis', recurso, e && e.message);
+      this.pausaHasta = Date.now() + 60e3;
+      return copia();
+    }
+  }
+}
+
+async function atenderIfis(req, env, recurso) {
+  if (req.method !== 'GET') return json(req, 405, { error: 'metodo', mensaje: 'Método no permitido.' }, { Allow: 'GET, OPTIONS' });
+  const r = await env.CACHE_IFIS.get(env.CACHE_IFIS.idFromName('ifis-' + recurso)).obtener(recurso);
+  if (r.error) return json(req, 502, { error: 'ifis_no_disponible', mensaje: 'No se pudo consultar el IFIS (DGAC) y no hay una copia reciente.' });
+  const h = {
+    'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    'X-Actualizado': new Date(r.at).toISOString(), 'Access-Control-Expose-Headers': 'X-Actualizado, X-Datos-Desactualizados',
+    ...cors(req),
+  };
+  if (r.desactualizado) h['X-Datos-Desactualizados'] = '1';
+  return new Response(r.cuerpo, { status: 200, headers: h });
+}
+
 // ---------- Rutas ----------
 async function crearSesion(req, env) {
   const ahora = Date.now();
@@ -362,6 +463,8 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return json(req, origenPermitido(req.headers.get('Origin')) ? 204 : 403, null);
     try {
+      const mi = /^\/ifis\/(notam|aerodrome)\/?$/.exec(new URL(req.url).pathname);
+      if (mi) return await atenderIfis(req, env, mi[1]);
       const r = await atender(req, env);
       return json(req, r.s, r.b, r.h);
     } catch (e) {
