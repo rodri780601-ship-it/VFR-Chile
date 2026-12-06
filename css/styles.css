@@ -267,3 +267,9 @@ a.btn.call b{font-size:16px;color:#16a34a}
 .navlog td.lvl{font-weight:700}
 .navlog td.lvl.ok{color:#22c55e}
 .navlog td.lvl.bad{color:#f59e0b}
+
+/* cartas del AIP superpuestas: aviso fijo mientras la capa está activa */
+.cartas-aviso{position:absolute;left:10px;right:66px;top:10px;z-index:600;background:rgba(120,53,15,.92);color:#fff7ed;
+  border:1px solid #f59e0b;border-radius:10px;padding:6px 10px;font-size:12px;line-height:1.35;pointer-events:none}
+:root[data-theme="light"] .cartas-aviso{background:rgba(254,243,199,.96);color:#78350f}
+.leaflet-pane.leaflet-cartas-pane img.carta-img{image-rendering:auto}

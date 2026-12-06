@@ -1,10 +1,12 @@
 /* Service worker de VFR Chile: app disponible sin conexión + caché de teselas de mapa vistas. */
-const VERSION = 'vfrchile-v1.11.0';
+const VERSION = 'vfrchile-v1.12.0';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'data/aerodromos.js', 'data/espacio-aereo.js', 'data/pistas.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const CDN = ['https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 const TILES = 'vfrchile-tiles', TILE_MAX = 3000;
 const TILE_HOSTS = ['tile.openstreetmap.org', 'tile.opentopomap.org'];
+// Cartas VAC/ENR 7 georreferenciadas (rama `cartas` en GitHub): imágenes con caché primero, cartas.json con red primero
+const CARTAS = 'vfrchile-cartas', CARTAS_PREF = '/rodri780601-ship-it/VFR-Chile/cartas/';
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -16,7 +18,7 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION && k !== TILES) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== VERSION && k !== TILES && k !== CARTAS) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -30,6 +32,28 @@ self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
+  // Cartas del AIP superpuestas
+  if (url.hostname === 'raw.githubusercontent.com' && url.pathname.startsWith(CARTAS_PREF)) {
+    e.respondWith((async () => {
+      const c = await caches.open(CARTAS);
+      if (url.pathname.endsWith('/cartas.json')) {   // red primero: siempre la última publicación; sin conexión, la copia
+        try { const r = await fetch(req, { cache: 'no-cache' }); if (r.ok) c.put(req, r.clone()); return r; }
+        catch (err) { return (await c.match(req, { ignoreSearch: true })) || new Response('', { status: 504 }); }
+      }
+      // imágenes: caché primero. La URL lleva ?v=<huella de la versión>: una carta nueva se descarga y la anterior se borra
+      const hit = await c.match(req);
+      if (hit) return hit;
+      try {
+        const r = await fetch(req);
+        if (r.ok) {
+          for (const k of await c.keys()) if (new URL(k.url).pathname === url.pathname) await c.delete(k);
+          await c.put(req, r.clone());
+        }
+        return r;
+      } catch (err) { return (await c.match(req, { ignoreSearch: true })) || new Response('', { status: 504 }); }
+    })());
+    return;
+  }
   // Teselas: caché primero (quedan disponibles sin conexión)
   if (TILE_HOSTS.some(h => url.hostname.endsWith(h))) {
     e.respondWith((async () => {

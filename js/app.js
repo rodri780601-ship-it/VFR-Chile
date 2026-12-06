@@ -231,6 +231,7 @@ function showAd(icao) {
       ${IFIS.usable() ? `<button class="btn" data-a="notam" type="button">${esc(notamLabel(a.i))}</button>` : `<a class="btn" href="${notamUrl(a.i)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">NOTAM (IFIS)</a>`}
       ${a.u ? `<a class="btn" href="${esc(a.u)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Ficha AIP (PDF)</a>` : ''}
       ${EA && EA.cartas && EA.cartas.vac[a.i] ? `<a class="btn" href="${esc(EA.cartas.vac[a.i])}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;color:inherit">Carta visual VAC (PDF)</a>` : ''}
+      ${CARTAS.porOaci(a.i).length ? '<button class="btn" data-a="vac" type="button">Ver VAC en el mapa</button>' : ''}
     </div>
     <p class="note">${AD_IFIS ? 'Datos del IFIS (DGAC) al' : 'Datos AIP al'} ${esc(window.AD_FECHA || '')}. Revisa NOTAM y la publicación vigente antes de operar.${IFIS.usable() ? '' : ' Los NOTAM no se pudieron cargar en la app: el botón abre el IFIS.'}</p>`);
   body.onclick = e => {
@@ -238,6 +239,7 @@ function showAd(icao) {
     const act = b.dataset.a; closeModal();
     if (act === 'notam') showNotam(a.i);
     else if (act === 'map') { showView('v-mapa'); MAP.focus(a); }
+    else if (act === 'vac') CARTAS.ver(CARTAS.porOaci(a.i)[0]);
     else if (act === 'wx') { showView('v-meteo'); $('#wx-ids').value = a.i; loadMetar([a.i]); }
     else if (act === 'fc') { S.wxAd = a.i; save(); renderPickers(); showView('v-meteo'); loadForecast(); }
     else if (act === 'direct') { directTo({ i: a.i }); }
@@ -1027,6 +1029,102 @@ function tileLayerCache(url, opts) {
   return new Layer(url, opts);
 }
 
+/* ------------------------------------------------------------------ CARTAS VAC y ENR 7 superpuestas
+   tools/update_cartas.py (GitHub Actions) publica en la rama `cartas` del repositorio cartas.json y las imágenes
+   WebP ya reproyectadas a Web Mercator. Se descargan bajo demanda (no van en www/ ni en main).
+   Sin conexión: web → sw.js (imágenes caché primero, cartas.json red primero); Android → Filesystem (CACHE/cartas)
+   y cartas.json en localStorage. Si cartas.json no está disponible, la app sigue con los enlaces a los PDF. */
+const CARTAS_URL = 'https://raw.githubusercontent.com/rodri780601-ship-it/VFR-Chile/cartas/';
+const CARTAS_KEY = 'vfrchile.cartas', CARTAS_ZOOM = 9;
+const CARTAS = {
+  data: null, err: null, capas: {}, aviso: null,
+  lista() { return (this.data && this.data.cartas) || []; },
+  porOaci(icao) { return this.lista().filter(c => c.oaci === icao); },
+  porPdf(url) { return this.lista().filter(c => c.url_pdf === url); },
+  fecha() { return this.data && this.data.generado ? fmtAt(Date.parse(this.data.generado)) : ''; },
+  async cargar() {
+    try { const c = JSON.parse(localStorage.getItem(CARTAS_KEY)); if (c && Array.isArray(c.cartas)) this.data = c; } catch (e) { }
+    try {
+      const r = await fetch(CARTAS_URL + 'cartas.json', { cache: 'no-cache' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      if (!d || !Array.isArray(d.cartas)) throw new Error('cartas.json inesperado');
+      this.data = d; this.err = null;
+      try { localStorage.setItem(CARTAS_KEY, JSON.stringify(d)); } catch (e) { }
+    } catch (e) { this.err = e; }
+    this.actualizar();
+  },
+  /* Android: la imagen se guarda una vez en el caché de la app y se reutiliza sin conexión */
+  async src(c) {
+    // huella de la versión de la carta: si la DGAC la cambia, cambia la URL y no se usa la imagen guardada antigua
+    const clave = String(c.fecha || '') + String(c.amdt || '') + JSON.stringify(c.bounds);
+    let h = 0; for (const ch of clave) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    const v = (h >>> 0).toString(36), url = CARTAS_URL + c.imagen + '?v=' + v;
+    if (!NATIVO) return url;
+    const path = `cartas/${c.id.replace(/[^A-Za-z0-9.-]/g, '_')}_${v}.webp`;
+    try { const r = await NP.FS.readFile({ path, directory: 'CACHE' }); return 'data:image/webp;base64,' + r.data; } catch (e) { }
+    try {
+      const b = await (await fetch(url)).blob();
+      const b64 = await new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = mal; fr.readAsDataURL(b); });
+      NP.FS.writeFile({ path, data: b64, directory: 'CACHE', recursive: true }).catch(() => { });
+      return 'data:image/webp;base64,' + b64;
+    } catch (e) { return null; }
+  },
+  /* muestra solo las cartas que cruzan la vista, desde zoom CARTAS_ZOOM */
+  async actualizar() {
+    const m = MAP.map; if (!m) return;
+    const on = !!S.map.cartas;
+    this.mostrarAviso(on);
+    const vista = m.getBounds(), visibles = on && m.getZoom() >= CARTAS_ZOOM ? this.lista().filter(c => c.bounds && vista.intersects(L.latLngBounds(c.bounds))) : [];
+    for (const id of Object.keys(this.capas)) if (!visibles.some(c => c.id === id)) { m.removeLayer(this.capas[id]); delete this.capas[id]; }
+    for (const c of visibles) {
+      if (this.capas[c.id]) continue;
+      this.capas[c.id] = 'cargando';
+      const s = await this.src(c);
+      if (!s || this.capas[c.id] !== 'cargando' || !S.map.cartas) { if (this.capas[c.id] === 'cargando') delete this.capas[c.id]; continue; }
+      this.capas[c.id] = L.imageOverlay(s, c.bounds, { pane: 'cartas', opacity: (S.map.cartasOp ?? 75) / 100, interactive: false, className: 'carta-img' }).addTo(m);
+    }
+    this.ordenar();
+    this.mostrarAviso(on);
+  },
+  /* las cartas más pequeñas (VAC, más detalle) encima de las grandes (ENR 7); la elegida con «Ver en el mapa», arriba de todo */
+  area: c => Math.abs((c.bounds[1][0] - c.bounds[0][0]) * (c.bounds[1][1] - c.bounds[0][1])),
+  visiblesOrden() {
+    return this.lista().filter(c => this.capas[c.id] && this.capas[c.id] !== 'cargando')
+      .sort((a, b) => (a.id === this.foco) - (b.id === this.foco) || this.area(b) - this.area(a));
+  },
+  ordenar() { this.visiblesOrden().forEach(c => this.capas[c.id].bringToFront()); },
+  opacidad(v) { S.map.cartasOp = v; save(); Object.values(this.capas).forEach(l => l.setOpacity && l.setOpacity(v / 100)); },
+  mostrarAviso(on) {
+    const el = $('#cartas-aviso'); if (!el) return;
+    el.classList.toggle('hidden', !on);
+    if (!on) return;
+    const vis = this.lista().filter(c => this.capas[c.id] && this.capas[c.id] !== 'cargando');
+    const err = vis.length ? Math.max(...vis.map(c => c.error_m || 0)) : null;
+    const z = MAP.map && MAP.map.getZoom() < CARTAS_ZOOM;
+    el.textContent = `Cartas del AIP Chile (DGAC) superpuestas de forma aproximada${err != null ? ` (±${Math.max(1, Math.round(err))} m de error estimado en las visibles)` : ' (±error indicado en cada carta)'}. Verifica siempre la carta vigente.`
+      + (z ? ' Acerca el mapa para verlas.' : '') + (!this.data ? ' No se pudo descargar la lista de cartas.' : '');
+  },
+  /* al tocar el mapa sobre una carta visible: su ficha */
+  alTocar(e) {
+    if (!S.map.cartas) return false;
+    // la carta de más arriba que contiene el punto tocado
+    const c = this.visiblesOrden().reverse().find(c => L.latLngBounds(c.bounds).contains(e.latlng));
+    if (!c) return false;
+    L.popup({ maxWidth: 300 }).setLatLng(e.latlng).setContent(`<div class="pop"><h4>${esc(c.nombre || c.id)}</h4>
+      <div class="muted">${c.fecha ? esc(c.fecha) : ''}${c.amdt ? ' · AMDT ' + esc(c.amdt) : ''}<br>Error estimado de la superposición: ±${Math.max(1, Math.round(c.error_m || 0))} m
+      <br><i>Aproximada: verifica siempre la carta vigente.</i></div>
+      <div class="pbtns"><a href="${esc(c.url_pdf)}${c.pagina > 1 ? '#page=' + c.pagina : ''}" target="_blank" rel="noopener">Carta oficial (PDF)</a></div></div>`).openOn(MAP.map);
+    return true;
+  },
+  /* activa la capa y encuadra la carta */
+  ver(c) {
+    S.map.cartas = true; save(); this.foco = c.id;
+    showView('v-mapa');
+    setTimeout(() => { MAP.map.invalidateSize(); MAP.map.fitBounds(c.bounds, { padding: [10, 10] }); this.actualizar(); }, 80);
+  }
+};
+
 /* ------------------------------------------------------------------ MAPA */
 const MAP = {
   map: null, zoneLayer: null, adLayer: null, routeLayer: null, metarLayer: null, own: null, trail: null, base: {},
@@ -1042,13 +1140,16 @@ const MAP = {
     };
     if (!this.base[S.map.layer]) S.map.layer = 'osm';   // p. ej. quien tenía guardada la capa satelital ya retirada
     this.base[S.map.layer].addTo(m);
+    m.createPane('cartas').style.zIndex = 350;   // sobre las teselas y bajo zonas, ruta y posición propia
     this.zoneLayer = L.layerGroup().addTo(m);
     this.sugLayer = L.layerGroup().addTo(m);
     this.adLayer = L.layerGroup().addTo(m); this.routeLayer = L.layerGroup().addTo(m); this.metarLayer = L.layerGroup().addTo(m);
     this.trail = L.polyline([], { color: '#5fd3ff', weight: 3, opacity: .8 }).addTo(m);
     this.drawZones(); this.drawAds(); this.drawRoute();
-    m.on('moveend', () => { S.map.view = { c: [m.getCenter().lat, m.getCenter().lng], z: m.getZoom() }; save(); });
+    m.on('moveend', () => { S.map.view = { c: [m.getCenter().lat, m.getCenter().lng], z: m.getZoom() }; save(); CARTAS.actualizar(); });
     m.on('contextmenu', e => this.customPoint(e.latlng));
+    m.on('click', e => CARTAS.alTocar(e));
+    CARTAS.cargar();
     m.on('popupopen', e => {
       const el = e.popup.getElement(); el.onclick = ev => {
         const b = ev.target.closest('[data-pa]'); if (!b) return;
@@ -1301,21 +1402,36 @@ $('#map-layers').onclick = () => {
       <label class="chk"><input data-z="T" type="checkbox"> <i class="sq z-T"></i> Áreas terminales (TMA)</label>
       ${EA ? `<p class="note">AIP Chile · AMDT ${esc(EA.amdt)} · ${esc(EA.fecha)} · ${ZN.filter(z => z.g).length} de ${ZN.length} zonas dibujadas. Se actualiza automáticamente cuando la DGAC publica cambios.</p>
       <button id="ly-zlist" class="btn small" type="button">Lista de zonas y cartas del AIP</button>` : '<p class="note">Datos de espacio aéreo no disponibles.</p>'}</div>
+    <div class="field"><label>Cartas del AIP superpuestas</label>
+      <label class="chk"><input id="ly-cartas" type="checkbox"> Cartas VAC y rutas visuales</label>
+      <label for="ly-cop" class="muted" style="font-size:12.5px">Opacidad: <b id="ly-copv"></b></label>
+      <input id="ly-cop" type="range" min="0" max="100" step="5" style="min-height:0;padding:0">
+      <p class="note">${CARTAS.data ? `${CARTAS.lista().length} cartas georreferenciadas · lista al ${esc(CARTAS.fecha())}${CARTAS.err ? ' (sin conexión: copia guardada)' : ''}. Se ven desde zoom ${CARTAS_ZOOM}; toca una carta para ver su ficha.` : 'No se pudo descargar la lista de cartas: siguen disponibles los PDF en la ficha de cada aeródromo.'}</p></div>
     <p class="note">Las teselas que ves quedan guardadas en el teléfono y siguen disponibles sin conexión. No son cartas aeronáuticas: no muestran espacios aéreos ni zonas restringidas.</p>`);
   $('#ly-base', body).value = S.map.layer;
   body.querySelectorAll('[data-z]').forEach(cb => { cb.checked = S.map.z[cb.dataset.z] !== false; cb.onchange = () => { S.map.z[cb.dataset.z] = cb.checked; save(); MAP.drawZones(); }; });
   const zl = $('#ly-zlist', body); if (zl) zl.onclick = showZoneList;
+  const cc = $('#ly-cartas', body), co = $('#ly-cop', body), cv = $('#ly-copv', body);
+  cc.checked = !!S.map.cartas; co.value = S.map.cartasOp ?? 75; cv.textContent = co.value + ' %';
+  cc.onchange = () => { S.map.cartas = cc.checked; save(); CARTAS.actualizar(); };
+  co.oninput = () => { cv.textContent = co.value + ' %'; CARTAS.opacidad(+co.value); };
   body.querySelectorAll('[data-f]').forEach(cb => { cb.checked = S.map.f[cb.dataset.f] !== false; cb.onchange = () => { S.map.f[cb.dataset.f] = cb.checked; save(); MAP.drawAds(); }; });
   $('#ly-base', body).onchange = e => { Object.values(MAP.base).forEach(l => MAP.map.removeLayer(l)); S.map.layer = e.target.value; MAP.base[S.map.layer].addTo(MAP.map); save(); };
 };
 
 function showZoneList() {
   const lnk = (n, u) => `<a class="item" href="${esc(u)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="tx"><b>${esc(n)}</b></span><span class="rt">PDF</span></a>`;
+  /* rutas visuales ENR 7: enlace al PDF y, si está georreferenciada, botón para verla en el mapa */
+  const ruta = r => {
+    const cs = CARTAS.porPdf(r.u);
+    return cs.length ? `<div class="item" style="flex-wrap:wrap"><a class="tx" href="${esc(r.u)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><b>${esc(r.n)}</b><small>PDF</small></a>
+      ${cs.map(c => `<button class="btn small" data-carta="${esc(c.id)}" type="button">Ver ${esc(c.id.replace('ENR7.', 'ENR 7.'))} en el mapa</button>`).join('')}</div>` : lnk(r.n, r.u);
+  };
   const C = EA.cartas || { rutas: [], enr: [] }, O = EA.otras || {};
   const vacio = k => O[k] && O[k].vacio;
   const body = openModal('Espacio aéreo y cartas del AIP', `
     <p class="note">AIP Chile (DGAC) · ENR 5.1 · AMDT ${esc(EA.amdt)} · ${esc(EA.fecha)}. Datos interpretados automáticamente del PDF oficial: <b>contrástalos siempre con el AIP vigente y los NOTAM</b>.</p>
-    <h3>Cartas</h3><div class="list">${C.rutas.map(r => lnk(r.n, r.u)).join('')}${C.enr.map(r => lnk(r.n, r.u)).join('')}${lnk('ENR 5.1 Zonas P, R, D', EA.fuente)}</div>
+    <h3>Cartas</h3><div class="list">${C.rutas.map(ruta).join('')}${C.enr.map(r => lnk(r.n, r.u)).join('')}${lnk('ENR 5.1 Zonas P, R, D', EA.fuente)}</div>
     <p class="note">Cartas de aproximación visual (VAC): botón "Carta visual VAC" en la ficha de cada aeródromo que la tiene publicada (${Object.keys((EA.cartas || {}).vac || {}).length} aeródromos).</p>
     <h3>Zonas (${ZN.length})</h3>
     <div class="list">${ZN.map((z, i) => `<div class="item" data-zi="${i}"><span class="ic" style="background:${ZCOL[z.k]};color:#000">${z.k}</span><span class="tx"><b>${esc(z.id)}</b><small>${esc(z.n || z.fir)} · ${esc(zLimits(z))}${z.g ? '' : ' · <b>sin dibujar: ver AIP</b>'}</small></span></div>`).join('')}</div>
@@ -1324,6 +1440,8 @@ function showZoneList() {
     <h3>Obstáculos y áreas de instrucción</h3>
     <p class="note">${vacio('enr54') ? 'ENR 5.4 (obstáculos en ruta): el AIP vigente indica «No aplicable»; no hay obstáculos publicados para dibujar. ' : ''}${vacio('enr52') ? 'ENR 5.2 (áreas de maniobras e instrucción militar): «No aplicable»; las áreas de instrucción aparecen como zonas R o D de ENR 5.1 (ej. SC-R27, SC-D11). ' : ''}Los obstáculos de cada aeródromo figuran en su ficha/carta AIP y no están en esta capa.</p>`);
   body.onclick = e => {
+    const bc = e.target.closest('[data-carta]');
+    if (bc) { const c = CARTAS.lista().find(x => x.id === bc.dataset.carta); if (c) { closeModal(); CARTAS.ver(c); } return; }
     const ti = e.target.closest('[data-ti]'), it = e.target.closest('[data-zi]'); if (!it && !ti) return;
     const z = ti ? TM[+ti.dataset.ti] : ZN[+it.dataset.zi]; if (!z.g) { window.open(EA.fuente, '_blank', 'noopener'); return; }
     closeModal(); showView('v-mapa');
