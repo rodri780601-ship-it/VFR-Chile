@@ -173,6 +173,13 @@ Los datos provienen del servicio del Mapa Interactivo del IFIS (`https://aipchil
 - `data/pistas.js` (cabeceras, largo, ancho y superficie de pista) lo genera `tools/update_pistas.py` desde las tablas AD 2 / AD 3 del AIP; lo usa el botón SOS del mapa. Los teléfonos salen del campo de observaciones de `data/aerodromos.js`.
 - Ejecución local: `pip install -r tools/requirements.txt && python tools/update_airspace.py`.
 
+### Cartas VAC y ENR 7 georreferenciadas
+
+- `tools/update_cartas.py` descarga los PDF de las cartas VAC y ENR 7 que lista `data/espacio-aereo.js` y busca en cada página de carta las marcas de coordenadas del borde del marco (trazos vectoriales) con sus rótulos. Con ellas ajusta un modelo píxel → lon/lat y reproyecta con GDAL a Web Mercator (WebP con transparencia).
+- **Validación.** No publica una carta con error medio de los puntos de control sobre 250 m, ni una cuya escala en x e y difiera más de un 3 %. En las VAC tampoco publica una cuyo símbolo de pista quede a más de 2 km del punto de referencia del aeródromo; ese control solo detecta errores gruesos, porque el símbolo es esquemático.
+- **Puntos manuales.** Las cartas cuyos rótulos están dibujados como figuras (no como texto) necesitan puntos manuales en `tools/cartas_gcp.json`.
+- **Publicación.** El workflow `.github/workflows/cartas.yml` corre los lunes y a mano. Publica `cartas.json`, las imágenes y `reporte.md` en la rama huérfana `cartas` (un solo commit con force-push), deja el reporte en el resumen del workflow y las vistas previas sobre OpenStreetMap como artefacto `vistas-previas`.
+
 ## Fuentes de datos
 
 - Aeródromos: IFIS / AIP Chile, Dirección General de Aeronáutica Civil.

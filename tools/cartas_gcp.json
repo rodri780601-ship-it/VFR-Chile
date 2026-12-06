@@ -1,0 +1,3 @@
+{
+  "_formato": "Puntos de control manuales por carta; tienen prioridad sobre la detección automática. Clave: id de la carta como aparece en reporte.md (p. ej. SCES, SCPF-2, ENR7.15). Valor: lista de [x_px, y_px, lon, lat] con x/y en píxeles de la página renderizada a 300 dpi (origen arriba a la izquierda) y lon/lat en grados decimales (oeste y sur negativos). Mínimo 3 puntos (afín); con 6 o más se usa un ajuste bilineal. Las claves que empiezan con _ se ignoran."
+}

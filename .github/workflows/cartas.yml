@@ -1,0 +1,71 @@
+name: Cartas VAC georreferenciadas
+
+# Georreferencia las cartas VAC y de rutas visuales (ENR 7) del AIP Chile y las publica en la rama
+# huérfana `cartas` (un solo commit, con force-push, para no inflar el historial de main).
+# La app las descarga bajo demanda desde raw.githubusercontent.com/<repo>/cartas/.
+on:
+  schedule:
+    - cron: "41 10 * * 1"   # los lunes 10:41 UTC
+  workflow_dispatch: {}      # también a mano desde la pestaña Actions
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cartas
+  cancel-in-progress: false
+
+jobs:
+  cartas:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar GDAL, PyMuPDF y Pillow
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gdal-bin
+          gdalinfo --version
+          gdalinfo --formats | grep -i webp
+          pip install -q "pymupdf>=1.24" pillow
+
+      # La publicación anterior permite omitir los PDF que no cambiaron (manifest.json con su SHA-256)
+      - name: Traer la publicación anterior (rama cartas)
+        run: |
+          mkdir -p out
+          if git ls-remote --exit-code --heads origin cartas > /dev/null; then
+            git fetch -q --depth 1 origin cartas
+            git archive FETCH_HEAD | tar -x -C out
+          fi
+
+      - name: Georreferenciar
+        run: python tools/update_cartas.py --out out --preview previews
+
+      - name: Reporte de validación
+        if: always()
+        run: cat out/reporte.md >> "$GITHUB_STEP_SUMMARY" || echo "Sin reporte" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Vistas previas sobre OpenStreetMap
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vistas-previas
+          path: previews/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Publicar en la rama cartas (commit único)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          git init -q -b cartas
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Cartas VAC y ENR 7 georreferenciadas ($(date -u +%F))"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" cartas
