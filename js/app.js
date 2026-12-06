@@ -1120,6 +1120,7 @@ const CARTAS = {
   /* activa la capa y encuadra la carta */
   ver(c) {
     S.map.cartas = true; save(); this.foco = c.id;
+    if (MAP.map) MAP.map.closePopup();
     showView('v-mapa');
     setTimeout(() => { MAP.map.invalidateSize(); MAP.map.fitBounds(c.bounds, { padding: [10, 10] }); this.actualizar(); }, 80);
   }
