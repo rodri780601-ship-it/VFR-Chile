@@ -1,0 +1,319 @@
+{
+ "SCAN": {
+  "sha256": "136049724d58e6f796e86e8a22e6e6f0925088f30fdb971e4c7eba6415a5ba31",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCAN"
+  ],
+  "rechazadas": []
+ },
+ "SCAS": {
+  "sha256": "97a973490aa2556dfe30603eeca9df2ce44524e5968d407d2d6875c9c530fbf6",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCAS"
+  ],
+  "rechazadas": []
+ },
+ "SCCC": {
+  "sha256": "b8268205415791026e2a97d92f1bde6d216f72efa2fffbb9986e1c3ffa00b532",
+  "manual": "2c9a62a1858e",
+  "ids": [
+   "SCCC"
+  ],
+  "rechazadas": []
+ },
+ "SCCL": {
+  "sha256": "e48cf5cb212330ef7f785e46296f4bf9178d94e3c2426e20c79c0d3530e4eed7",
+  "manual": "bd412e899fce",
+  "ids": [
+   "SCCL"
+  ],
+  "rechazadas": []
+ },
+ "SCCV": {
+  "sha256": "1d69c70f51cbd9997893d9a19ed161312ebc89abbea46010ddd19ae44a883b16",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCCV"
+  ],
+  "rechazadas": []
+ },
+ "SCCY": {
+  "sha256": "80e3928be43dc93dc2edab76cb421639c44c30d7e1e3d975706cc3b4ebfdce9f",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCCY"
+  ],
+  "rechazadas": []
+ },
+ "SCES": {
+  "sha256": "c2def23b20002e1c18d43705e056d804f7904d025100a1f8d897b8907590b49a",
+  "manual": "fdbbf5cfacd3",
+  "ids": [
+   "SCES"
+  ],
+  "rechazadas": []
+ },
+ "SCFT": {
+  "sha256": "5d29719e827da5de0e796b0897040782aad77677b7260913ce570465bc1e50d7",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCFT"
+  ],
+  "rechazadas": []
+ },
+ "SCHR": {
+  "sha256": "20a9c72516c48f23beb0b235e342f210a04439f8dc12c9cb3ab644c9f64b8a83",
+  "manual": "d6190026c4a5",
+  "ids": [
+   "SCHR"
+  ],
+  "rechazadas": []
+ },
+ "SCIC": {
+  "sha256": "596d4b9c416a8505d8222e47535df02f06f092e62a70283c281001ce4d97a79b",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SCIC",
+    "estado": "revisión manual",
+    "motivo": "la carta no tiene marcas de coordenadas en el borde (sin grilla): solo con puntos manuales",
+    "pagina": 1
+   }
+  ]
+ },
+ "SCIR": {
+  "sha256": "92099067a20714e45cdcd8d496c3aece39d64f9329cad963c46fcf01dba3948c",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SCIR",
+    "estado": "revisión manual",
+    "motivo": "la carta no tiene marcas de coordenadas en el borde (sin grilla): solo con puntos manuales",
+    "pagina": 1
+   }
+  ]
+ },
+ "SCKL": {
+  "sha256": "0b055e57e0c3b6f307e4cdb3c76682485de7f62136492523012f60adc61f5d93",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SCKL",
+    "estado": "revisión manual",
+    "motivo": "pocas marcas con rótulo legible (lon 1, lat 2)",
+    "pagina": 1
+   }
+  ]
+ },
+ "SCLC": {
+  "sha256": "404bec2295d79bff4f3e89180da5e2ef83ee8595bb5dd6130d2167e3fedfb8a2",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCLC"
+  ],
+  "rechazadas": []
+ },
+ "SCMK": {
+  "sha256": "3aa993746634a76184b1bc4846e01ab96a24a32b23a02a63034e03ea846ff222",
+  "manual": "b6367ea238be",
+  "ids": [
+   "SCMK"
+  ],
+  "rechazadas": []
+ },
+ "SCPC": {
+  "sha256": "d5c5dc728daab932739b13972eb7b24883300cabcba42511bfa531be6a789404",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCPC"
+  ],
+  "rechazadas": []
+ },
+ "SCPD": {
+  "sha256": "a045191d864d69d55f96bd6da391db8651ccc58867b9ea82bd9d5bcc8c7c97c0",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCPD"
+  ],
+  "rechazadas": []
+ },
+ "SCPF": {
+  "sha256": "0e62491b54d2b10073caa3f9d1a366cc8d7fc61102c08c356d5f73455fc3c057",
+  "manual": "92d70d6e4298",
+  "ids": [
+   "SCPF",
+   "SCPF-2"
+  ],
+  "rechazadas": []
+ },
+ "SCSD": {
+  "sha256": "3384be4d41ab903b3a5a9b40701a66652824db2a55b4446b8a685960d382f709",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SCSD",
+    "estado": "revisión manual",
+    "motivo": "la carta no tiene marcas de coordenadas en el borde (sin grilla): solo con puntos manuales",
+    "pagina": 1
+   }
+  ]
+ },
+ "SCSJ": {
+  "sha256": "38dc9d1376ed0b5618ea3ab9b8aeb254db53e68cfec325744fc1c066e284a6d7",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SCSJ",
+    "estado": "revisión manual",
+    "motivo": "la carta no tiene marcas de coordenadas en el borde (sin grilla): solo con puntos manuales",
+    "pagina": 1
+   }
+  ]
+ },
+ "SCTC": {
+  "sha256": "2d7bef5100778dcac97c54efd77125b4dd16046b14b003950c6d629cb0535921",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCTC"
+  ],
+  "rechazadas": []
+ },
+ "SCVH": {
+  "sha256": "f15fb2d7815dd4149b29125b93c45dff82fbed29f04f61724a4e72cf566afbde",
+  "manual": "44136fa355b3",
+  "ids": [
+   "SCVH"
+  ],
+  "rechazadas": []
+ },
+ "SCVL": {
+  "sha256": "eea905985bc5b74b9427be3d77ed60da58fc8cfca4401d7672d88e8ef6ecd89d",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SCVL",
+    "estado": "revisión manual",
+    "motivo": "la carta no tiene marcas de coordenadas en el borde (sin grilla): solo con puntos manuales",
+    "pagina": 1
+   }
+  ]
+ },
+ "SHCC": {
+  "sha256": "b1c9c3a5a67a14d9a880da6ed0327556c7c5bf748334e98cfcdec6a7a8cce444",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SHCC",
+    "estado": "revisión manual",
+    "motivo": "escalas distintas en x e y (12.8 y 15.9 m/pt): algún rótulo mal leído",
+    "pagina": 1
+   }
+  ]
+ },
+ "SHCD": {
+  "sha256": "ccfe459ad38623276341e8448afc5a77e00709099cfe16b836aede41eab9e86b",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "SHCD",
+    "estado": "revisión manual",
+    "motivo": "pocas marcas con rótulo legible (lon 0, lat 3)",
+    "pagina": 1
+   }
+  ]
+ },
+ "ENR7.1": {
+  "sha256": "44ebe751727466c9bedb680654afa68e65a7ab97d3bdc67dbb423d7ad604e134",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "ENR7.1",
+    "estado": "sin carta",
+    "motivo": "el PDF no tiene una página de carta (solo texto)"
+   }
+  ]
+ },
+ "ENR7.5": {
+  "sha256": "ba28b2e59d04322eefcd9d01e4d6dde89abfd53e052ed2a700a2333820dde066",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "ENR7.5",
+    "estado": "sin carta",
+    "motivo": "el PDF no tiene una página de carta (solo texto)"
+   }
+  ]
+ },
+ "ENR7.9": {
+  "sha256": "3efe1c31dd85ecd9bf4e0bc657ecb23dfc6a14b76fdc86f7f9e1de0418d84b5c",
+  "manual": "44136fa355b3",
+  "ids": [
+   "ENR7.9",
+   "ENR7.10"
+  ],
+  "rechazadas": []
+ },
+ "ENR7.11": {
+  "sha256": "2025a4ffedf340787c6826452eb7e9d028f9b28003fa09d67d65f490b38bf08e",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "ENR7.11",
+    "estado": "sin carta",
+    "motivo": "el PDF no tiene una página de carta (solo texto)"
+   }
+  ]
+ },
+ "ENR7.15": {
+  "sha256": "74f14c9f0bbf5509f070ebc93a3d44b16005e912a0b32414786d81734d10c791",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "ENR7.15",
+    "estado": "revisión manual",
+    "motivo": "error medio de los puntos de control 382 m",
+    "error_m": 381.9,
+    "arp_m": null,
+    "pagina": 1
+   }
+  ]
+ },
+ "ENR7.17": {
+  "sha256": "7859c50463c245c55c2d86b96ccb8c7a3007dfb50f34372d5abae2b84b857b94",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "ENR7.17",
+    "estado": "sin carta",
+    "motivo": "el PDF no tiene una página de carta (solo texto)"
+   }
+  ]
+ },
+ "ENR7.21": {
+  "sha256": "4496aa423b50a92d7376b1f644db7e8a5420a0bff585851ae55c550e60098840",
+  "manual": "44136fa355b3",
+  "ids": [],
+  "rechazadas": [
+   {
+    "id": "ENR7.21",
+    "estado": "sin carta",
+    "motivo": "el PDF no tiene una página de carta (solo texto)"
+   }
+  ]
+ }
+}

@@ -1,0 +1,463 @@
+{
+ "generado": "2026-12-08T00:04:09Z",
+ "fuente": "AIP Chile (DGAC)",
+ "cartas": [
+  {
+   "id": "ENR7.10",
+   "tipo": "ENR7",
+   "nombre": "ENR 7.10 · VRC2",
+   "fecha": "26 NOV 2026",
+   "amdt": "68",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/2%20ENR%20Parte%202/ENR%207%20Rutas%20Visuales/cENR%207.9%20VRC1%20%207.10%20VRC2.pdf",
+   "pagina": 2,
+   "error_m": 0.0,
+   "puntos": 8,
+   "fuente_gcp": "automática",
+   "bounds": [
+    [
+     -33.8096,
+     -70.970477
+    ],
+    [
+     -33.309898,
+     -70.490607
+    ]
+   ],
+   "imagen": "img/ENR7.10.webp"
+  },
+  {
+   "id": "ENR7.9",
+   "tipo": "ENR7",
+   "nombre": "ENR 7.9 · VRC1",
+   "fecha": "26 NOV 2026",
+   "amdt": "68",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/2%20ENR%20Parte%202/ENR%207%20Rutas%20Visuales/cENR%207.9%20VRC1%20%207.10%20VRC2.pdf",
+   "pagina": 1,
+   "error_m": 0.7,
+   "puntos": 8,
+   "fuente_gcp": "automática",
+   "bounds": [
+    [
+     -33.528764,
+     -70.964651
+    ],
+    [
+     -33.037079,
+     -70.490121
+    ]
+   ],
+   "imagen": "img/ENR7.9.webp"
+  },
+  {
+   "id": "SCAN",
+   "tipo": "VAC",
+   "nombre": "VAC SCAN · San Rafael (PUB)",
+   "fecha": "11 AUG 2022",
+   "amdt": "55",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/13%20VAC%20SCAN%20AD%20San%20Rafael%20-%20Los%20Andes.pdf",
+   "pagina": 1,
+   "error_m": 6.8,
+   "puntos": 6,
+   "fuente_gcp": "automática",
+   "oaci": "SCAN",
+   "bounds": [
+    [
+     -32.957972,
+     -70.825681
+    ],
+    [
+     -32.654071,
+     -70.450103
+    ]
+   ],
+   "imagen": "img/SCAN.webp"
+  },
+  {
+   "id": "SCAS",
+   "tipo": "VAC",
+   "nombre": "VAC SCAS · Cabo 1° Juan Román (PUB)",
+   "fecha": "22 APR 2021",
+   "amdt": "51",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/17%20VAC%20SCAS%20AD%20Cabo%201%20Juan%20Roman%20-%20Puerto%20Aysen.pdf",
+   "pagina": 1,
+   "error_m": 25.9,
+   "puntos": 9,
+   "fuente_gcp": "automática",
+   "oaci": "SCAS",
+   "bounds": [
+    [
+     -45.619475,
+     -72.962924
+    ],
+    [
+     -45.169774,
+     -72.331837
+    ]
+   ],
+   "imagen": "img/SCAS.webp"
+  },
+  {
+   "id": "SCCC",
+   "tipo": "VAC",
+   "nombre": "VAC SCCC · Chile Chico (PUB)",
+   "fecha": "28 NOV 2024",
+   "amdt": "62",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/02%20VAC%20SCCC%20AD%20Chile%20Chico%20-%20Chile%20Chico.pdf",
+   "pagina": 1,
+   "error_m": 21.3,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCCC",
+   "bounds": [
+    [
+     -46.648213,
+     -71.783996
+    ],
+    [
+     -46.513952,
+     -71.577986
+    ]
+   ],
+   "imagen": "img/SCCC.webp"
+  },
+  {
+   "id": "SCCL",
+   "tipo": "VAC",
+   "nombre": "VAC SCCL · Caldera (PUB)",
+   "fecha": "01 DEC 2022",
+   "amdt": "56",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/01%20VAC%20SCCL%20AD%20Caldera%20-%20Caldera.pdf",
+   "pagina": 1,
+   "error_m": 39.7,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCCL",
+   "arp_m": 528,
+   "bounds": [
+    [
+     -27.274061,
+     -70.954864
+    ],
+    [
+     -26.995956,
+     -70.661107
+    ]
+   ],
+   "imagen": "img/SCCL.webp"
+  },
+  {
+   "id": "SCCV",
+   "tipo": "VAC",
+   "nombre": "VAC SCCV · Curacaví (PUB)",
+   "fecha": "15 MAY 2025",
+   "amdt": "63",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/07%20VAC%20SCCV%20AD%20Curacavi%20-%20Curacavi.pdf",
+   "pagina": 1,
+   "error_m": 11.6,
+   "puntos": 14,
+   "fuente_gcp": "automática",
+   "oaci": "SCCV",
+   "arp_m": 384,
+   "bounds": [
+    [
+     -33.590545,
+     -71.379318
+    ],
+    [
+     -33.144463,
+     -70.889676
+    ]
+   ],
+   "imagen": "img/SCCV.webp"
+  },
+  {
+   "id": "SCCY",
+   "tipo": "VAC",
+   "nombre": "VAC SCCY · Teniente Vidal (PUB)",
+   "fecha": "15 MAY 2025",
+   "amdt": "63",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/06%20VAC%20SCCY%20AD%20Teniente%20Vidal%20-%20Coyhaique.pdf",
+   "pagina": 1,
+   "error_m": 0.0,
+   "puntos": 11,
+   "fuente_gcp": "automática",
+   "oaci": "SCCY",
+   "bounds": [
+    [
+     -45.661262,
+     -72.229912
+    ],
+    [
+     -45.501778,
+     -72.010616
+    ]
+   ],
+   "imagen": "img/SCCY.webp"
+  },
+  {
+   "id": "SCES",
+   "tipo": "VAC",
+   "nombre": "VAC SCES · Ricardo García Posada (PUB)",
+   "fecha": "30 NOV 2023",
+   "amdt": "59",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/09%20VAC%20SCES%20AD%20Ricardo%20Garcia%20Posada%20-%20El%20Salvador.pdf",
+   "pagina": 1,
+   "error_m": 10.1,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCES",
+   "bounds": [
+    [
+     -26.5443,
+     -70.079932
+    ],
+    [
+     -26.101283,
+     -69.501322
+    ]
+   ],
+   "imagen": "img/SCES.webp"
+  },
+  {
+   "id": "SCFT",
+   "tipo": "VAC",
+   "nombre": "VAC SCFT · Futaleufú (PUB)",
+   "fecha": "26 NOV 2026",
+   "amdt": "68",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/10%20VAC%20SCFT%20AD%20Futaleufu%20-%20Futaleufu.pdf",
+   "pagina": 1,
+   "error_m": 0.0,
+   "puntos": 7,
+   "fuente_gcp": "automática",
+   "oaci": "SCFT",
+   "bounds": [
+    [
+     -43.2126,
+     -71.890426
+    ],
+    [
+     -43.155096,
+     -71.808425
+    ]
+   ],
+   "imagen": "img/SCFT.webp"
+  },
+  {
+   "id": "SCHR",
+   "tipo": "VAC",
+   "nombre": "VAC SCHR · Cochrane (PUB)",
+   "fecha": "07 AUG 2025",
+   "amdt": "64",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/03%20VAC%20SCHR%20AD%20Cochrane%20-%20Cochrane.pdf",
+   "pagina": 1,
+   "error_m": 3.8,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCHR",
+   "bounds": [
+    [
+     -47.311499,
+     -72.662118
+    ],
+    [
+     -47.181554,
+     -72.477764
+    ]
+   ],
+   "imagen": "img/SCHR.webp"
+  },
+  {
+   "id": "SCLC",
+   "tipo": "VAC",
+   "nombre": "VAC SCLC · Municipal de Vitacura (PUB)",
+   "fecha": "16 MAY 2024",
+   "amdt": "60",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/21%20VAC%20SCLC%20AD%20Municipal%20de%20Vitacura%20-%20Vitacura.pdf",
+   "pagina": 1,
+   "error_m": 0.0,
+   "puntos": 7,
+   "fuente_gcp": "automática",
+   "oaci": "SCLC",
+   "bounds": [
+    [
+     -33.411676,
+     -70.617912
+    ],
+    [
+     -33.32534,
+     -70.524356
+    ]
+   ],
+   "imagen": "img/SCLC.webp"
+  },
+  {
+   "id": "SCMK",
+   "tipo": "VAC",
+   "nombre": "VAC SCMK · Melinka (PUB)",
+   "fecha": "20 APR 2023",
+   "amdt": "57",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/14%20VAC%20SCMK%20AD%20Melinka%20-%20Melinka.pdf",
+   "pagina": 1,
+   "error_m": 0.5,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCMK",
+   "bounds": [
+    [
+     -43.937014,
+     -73.80134
+    ],
+    [
+     -43.851176,
+     -73.679525
+    ]
+   ],
+   "imagen": "img/SCMK.webp"
+  },
+  {
+   "id": "SCPC",
+   "tipo": "VAC",
+   "nombre": "VAC SCPC · Pucón (PUB)",
+   "fecha": "15 MAY 2025",
+   "amdt": "63",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/16%20VAC%20SCPC%20AD%20Pucon%20-%20Pucon.pdf",
+   "pagina": 1,
+   "error_m": 83.2,
+   "puntos": 7,
+   "fuente_gcp": "automática",
+   "oaci": "SCPC",
+   "arp_m": 663,
+   "bounds": [
+    [
+     -39.453919,
+     -72.178126
+    ],
+    [
+     -39.113425,
+     -71.730815
+    ]
+   ],
+   "imagen": "img/SCPC.webp"
+  },
+  {
+   "id": "SCPD",
+   "tipo": "VAC",
+   "nombre": "VAC SCPD · Peldehue",
+   "fecha": "06 AUG 2026",
+   "amdt": "67",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/05%20VAC%20SCPD%20AD%20Peldehue%20-%20Colina.pdf",
+   "pagina": 1,
+   "error_m": 0.0,
+   "puntos": 5,
+   "fuente_gcp": "automática",
+   "oaci": "SCPD",
+   "bounds": [
+    [
+     -33.25788,
+     -70.890012
+    ],
+    [
+     -32.969984,
+     -70.605256
+    ]
+   ],
+   "imagen": "img/SCPD.webp"
+  },
+  {
+   "id": "SCPF",
+   "tipo": "VAC",
+   "nombre": "VAC SCPF · Marcel Marchant B.(PUB)",
+   "fecha": "26 NOV 2026",
+   "amdt": "68",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/18%20VAC%20SCPF%20AD%20Marcel%20Marchant%20-%20Puerto%20Montt.pdf",
+   "pagina": 1,
+   "error_m": 18.8,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCPF",
+   "bounds": [
+    [
+     -41.568465,
+     -73.092576
+    ],
+    [
+     -41.283024,
+     -72.740578
+    ]
+   ],
+   "imagen": "img/SCPF.webp"
+  },
+  {
+   "id": "SCPF-2",
+   "tipo": "VAC",
+   "nombre": "VAC SCPF · Marcel Marchant B.(PUB)",
+   "fecha": "26 NOV 2026",
+   "amdt": "68",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/18%20VAC%20SCPF%20AD%20Marcel%20Marchant%20-%20Puerto%20Montt.pdf",
+   "pagina": 3,
+   "error_m": 18.8,
+   "puntos": 9,
+   "fuente_gcp": "manual",
+   "oaci": "SCPF",
+   "bounds": [
+    [
+     -41.568465,
+     -73.092576
+    ],
+    [
+     -41.283024,
+     -72.740578
+    ]
+   ],
+   "imagen": "img/SCPF-2.webp"
+  },
+  {
+   "id": "SCTC",
+   "tipo": "VAC",
+   "nombre": "VAC SCTC · Maquehue (PVT)",
+   "fecha": "10 AUG 2023",
+   "amdt": "58",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/15%20VAC%20SCTC%20AD%20Maquehue%20-%20Padre%20Las%20Casas.pdf",
+   "pagina": 1,
+   "error_m": 26.6,
+   "puntos": 9,
+   "fuente_gcp": "automática",
+   "oaci": "SCTC",
+   "bounds": [
+    [
+     -38.950438,
+     -72.908396
+    ],
+    [
+     -38.543944,
+     -72.363866
+    ]
+   ],
+   "imagen": "img/SCTC.webp"
+  },
+  {
+   "id": "SCVH",
+   "tipo": "VAC",
+   "nombre": "VAC SCVH · La Victoria de Chacabuco (PUB)",
+   "fecha": "28 NOV 2024",
+   "amdt": "62",
+   "url_pdf": "https://aipchile.dgac.gob.cl/dasa/aip_chile_con_contenido/ais/3%20AD%20Parte%203/AD%203%20VAC/04%20VAC%20SCVH%20AD%20La%20Victoria%20de%20Chacabuco%20-%20Colina.pdf",
+   "pagina": 1,
+   "error_m": 0.0,
+   "puntos": 5,
+   "fuente_gcp": "automática",
+   "oaci": "SCVH",
+   "bounds": [
+    [
+     -33.208241,
+     -70.890012
+    ],
+    [
+     -32.920417,
+     -70.605187
+    ]
+   ],
+   "imagen": "img/SCVH.webp"
+  }
+ ]
+}
