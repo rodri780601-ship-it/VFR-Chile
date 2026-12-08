@@ -45,7 +45,7 @@ def nuevo(titulo, subtitulo, version, fecha):
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.add_run(f"Versión {version} · {fecha}").font.size = Pt(11)
     d.add_page_break()
-    d.add_heading("Índice", 1)
+    pi = d.add_paragraph(); ri = pi.add_run("Índice"); ri.bold = True; ri.font.size = Pt(16); ri.font.color.rgb = AZUL
     _campo(d.add_paragraph(), 'TOC \\o "1-2" \\h \\z \\u', "Actualizar campo (F9)")
     d.add_page_break()
     return d
@@ -81,6 +81,8 @@ def par(d, texto, negrita=None):
     if negrita:
         p.add_run(negrita).bold = True
     p.add_run(texto or "")
+    if negrita and not texto:  # rótulo («Pasos:»): que no quede solo al pie de página
+        p.paragraph_format.keep_with_next = True
     return p
 
 

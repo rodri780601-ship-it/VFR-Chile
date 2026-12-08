@@ -121,9 +121,11 @@ def analisis(mods, cob):
     h(d, "5.1 Worker de seguimiento y proxy del IFIS", 2)
     tabla(d, ["Método", "Ruta", "Para qué", "Quién puede", "Respuestas"], comun.ENDPOINTS_WORKER,
           [1.6, 4, 6, 4.5, 7])
+    n = 1
     for m in mods:
         if getattr(m, "ENDPOINTS", None):
-            h(d, f"5.x Servicios que usa: {m.ROL['nombre']}", 2)
+            n += 1
+            h(d, f"5.{n} Servicios que usa: {m.ROL['nombre']}", 2)
             tabla(d, ["Método", "Ruta / servicio", "Para qué", "Quién"], m.ENDPOINTS, [1.6, 8, 8, 5.5])
 
     h(d, "6. Reglas de negocio")
