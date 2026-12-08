@@ -191,3 +191,5 @@ Los datos provienen del servicio del Mapa Interactivo del IFIS (`https://aipchil
 ## Aviso
 
 Herramienta de apoyo. No es una fuente oficial ni reemplaza el AIP vigente, los NOTAM, el briefing meteorológico de la DGAC, las cartas aeronáuticas ni los instrumentos de la aeronave. La altitud y la velocidad del GPS del teléfono son referenciales. El piloto al mando es responsable de verificar toda la información.
+
+##Cambio
