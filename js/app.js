@@ -1175,9 +1175,12 @@ const MAP = {
   drawZones() {
     if (!this.map) return; this.zoneLayer.clearLayers();
     if (S.map.z.T !== false) TM.forEach(z => {
-      /* el relleno no es tocable (las TMA cubren casi todo el país); solo el borde abre la ficha */
+      /* Solo la línea del borde abre la ficha (las TMA cubren casi todo el país). Un L.polygon responde en todo su
+         interior aunque no tenga relleno, por eso el borde es una L.polyline: visible de 2 px y, encima, una
+         invisible de 14 px que da margen para tocarla con el dedo. */
       L.polygon(z.g, { stroke: false, fillColor: '#3b82f6', fillOpacity: .05, interactive: false }).addTo(this.zoneLayer);
-      L.polygon(z.g, { color: '#2563eb', weight: 2, fill: false, opacity: .9 })
+      L.polyline(z.g, { color: '#2563eb', weight: 2, opacity: .9, interactive: false }).addTo(this.zoneLayer);
+      L.polyline(z.g, { color: '#2563eb', weight: 14, opacity: 0 })
         .bindTooltip(z.id, { sticky: true }).bindPopup(() => this.tmaPopup(z), { maxWidth: 300 }).addTo(this.zoneLayer);
     });
     ZN.forEach(z => {
